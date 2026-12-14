@@ -47,6 +47,8 @@ tr.sent td{color:var(--soft)}
 .bad{font-weight:700}
 .sentat{font-size:.85rem;margin-bottom:4px}
 .legend{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center}
+tr.cap td{font-weight:700;border-left:6px solid var(--blue);padding-left:14px}
+.otro label{display:flex;gap:6px;align-items:center;margin:0;font-size:.88rem}
 </style>
 </head>
 <body>
@@ -64,7 +66,7 @@ tr.sent td{color:var(--soft)}
       </div>
       <button class="ghost" id="sample">Descargar planilla de ejemplo</button>
     </div>
-    <p class="hint">Columnas: Cliente, Localidad, Teléfono, Agente, Capacidad, ID del equipo y Vencimiento. Una fila por extintor. El PDF debe tener texto seleccionable. Los datos quedan guardados solo en este navegador.</p>
+    <p class="hint">Columnas: Cliente, Localidad, Teléfono, Agente, Capacidad, ID del equipo y Vencimiento (puede ser una columna o una fila «Vencimiento Detallado» con el mes). Una fila por extintor. El PDF debe tener texto seleccionable. Los datos quedan guardados solo en este navegador.</p>
     <div class="msg" id="err"></div>
     <div id="map" hidden style="margin-top:14px">
       <div class="grid4">
@@ -75,8 +77,10 @@ tr.sent td{color:var(--soft)}
         <div><label for="cCap">Columna Capacidad</label><select id="cCap"></select></div>
         <div><label for="cEq">Columna ID del equipo</label><select id="cEq"></select></div>
         <div><label for="cVen">Columna Vencimiento</label><select id="cVen"></select></div>
+        <div><label for="cYear">Año del vencimiento (opcional)</label><input id="cYear" type="text" inputmode="numeric" placeholder="automático"></div>
         <div><label for="cc">Código de país</label><input id="cc" type="text" value="54" inputmode="numeric"></div>
       </div>
+      <p class="hint">Si el vencimiento viene en filas como «Vencimiento Detallado: Marzo 2027», dejá «sin columna»: cada equipo toma el mes de la fila que lo precede. Si el mes no trae año, se usa el año indicado o, si lo dejás vacío, el próximo mes que corresponda.</p>
       <p class="hint">54 = Argentina: se agrega el 9 y se quitan el 0 y el 15. Un extintor que ya estaba cargado (mismo cliente, equipo y vencimiento) no se duplica y conserva su estado de envío.</p>
       <div class="row" style="margin-top:10px"><button class="wa" id="import">Importar a la lista</button></div>
     </div>
@@ -103,9 +107,9 @@ tr.sent td{color:var(--soft)}
       </div>
       <p class="hint legend"><span class="tag t-r">Rojo</span> 2 meses o menos (incluye vencidos) <span class="tag t-y">Amarillo</span> entre 2 y 4 meses <span class="tag t-g">Verde</span> más de 4 meses</p>
       <p class="hint" id="count"></p>
-      <p class="hint">Ordenados por vencimiento y agrupados por mes; los extintores de un mismo cliente van juntos en un bloque. Dos meses después del envío, pasan al historial. El navegador no permite abrir muchas ventanas juntas, por eso se envía de a un cliente.</p>
+      <p class="hint">Ordenados por vencimiento y agrupados por mes; los extintores de un mismo cliente van juntos en un bloque y, dentro de cada cliente, se subagrupan por capacidad. En los de 2,5 o más podés tildar «Avisado por otro medio». Dos meses después del envío, pasan al historial. El navegador no permite abrir muchas ventanas juntas, por eso se envía de a un cliente.</p>
       <div class="tw"><table>
-        <thead><tr><th>Agente</th><th>Capacidad</th><th>ID del equipo</th><th>Vencimiento</th><th>Estado</th></tr></thead>
+        <thead><tr><th>Agente</th><th>Capacidad</th><th>ID del equipo</th><th>Vencimiento</th><th>Estado</th><th>Otro medio</th></tr></thead>
         <tbody id="body"></tbody>
       </table></div>
     </div>
@@ -113,7 +117,7 @@ tr.sent td{color:var(--soft)}
     <div id="viewH" hidden>
       <p class="hint" id="hcount"></p>
       <div class="tw"><table>
-        <thead><tr><th>Cliente</th><th>Agente</th><th>Capacidad</th><th>ID del equipo</th><th>Vencimiento</th><th>Último envío</th><th>Envíos</th><th>Ubicación</th><th>Aviso</th></tr></thead>
+        <thead><tr><th>Cliente</th><th>Agente</th><th>Capacidad</th><th>ID del equipo</th><th>Vencimiento</th><th>Último aviso</th><th>Medio</th><th>Envíos</th><th>Ubicación</th><th>Aviso</th></tr></thead>
         <tbody id="hbody"></tbody>
       </table></div>
       <div class="row" style="margin-top:12px"><button class="ghost small" id="wipe">Borrar todos los datos</button></div>
@@ -133,7 +137,7 @@ const store = {
   set(k, v){ try { localStorage.setItem(k, v); } catch(e){} }
 };
 let DB = []; try { DB = JSON.parse(store.get('db_v1', '[]')) || []; } catch(e){ DB = []; }
-DB.forEach(r => { r.cliente ??= r.nombre ?? ''; r.localidad ??= r.dom ?? ''; r.agente ??= ''; r.capacidad ??= ''; r.equipo ??= ''; });
+DB.forEach(r => { r.cliente ??= r.nombre ?? ''; r.localidad ??= r.dom ?? ''; r.agente ??= ''; r.capacidad ??= ''; r.equipo ??= ''; r.otro ??= false; r.otroAt ??= null; r.mes ??= false; });
 const save = () => store.set('db_v1', JSON.stringify(DB));
 let ROWS = [], VIEW = [];
 
@@ -199,25 +203,71 @@ async function readPdf(buf){
 
 const COLS = [
   ['cCli', /cliente|nombre|razon|titular/, 0], ['cLoc', /localidad|ciudad|domicilio|direcc|ubicac/, 1], ['cTel', /tel|cel|whats|movil|fono/, 0],
-  ['cAge', /agente|tipo/, 1], ['cCap', /capac|kg|peso/, 1], ['cEq', /\bid\b|equipo|serie|nro|numero|codigo/, 1], ['cVen', /venc|caduc|fecha/, 0]
+  ['cAge', /agente|tipo/, 1], ['cCap', /capac|kg|peso/, 1], ['cEq', /\bid\b|equipo|serie|nro|numero|codigo/, 1],
+  ['cVen', /venc|caduc|fecha/, 1, '(sin columna: usar la fila «Vencimiento Detallado»)']
 ];
+const MN = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+const MONTH_RE = new RegExp('\\b(' + MN.join('|') + ')\\b');
+const VD = /vencimientos?\s+detallados?/;
+
+function findMonth(txt){
+  const s = norm(txt).replace('setiembre', 'septiembre'), y = s.match(/\b(20\d{2})\b/), w = s.match(MONTH_RE);
+  if (w) return { m: MN.indexOf(w[1]) + 1, y: y ? +y[1] : null };
+  const n = s.match(/\b(\d{1,2})\s*[\/\-.]\s*(20\d{2})\b/);
+  return n && +n[1] >= 1 && +n[1] <= 12 ? { m: +n[1], y: +n[2] } : null;
+}
+function monthRec(m, yearIn){
+  let y = m.y || yearIn;
+  if (!y) { const t = new Date(); y = m.m - 1 >= t.getMonth() ? t.getFullYear() : t.getFullYear() + 1; }
+  return { due: iso(new Date(y, m.m, 0, 12)), mes: true };
+}
+function resolveDue(row, ci, yearIn){
+  const v = ci >= 0 ? row.cells[ci] : '';
+  const d = parseDate(v); if (d) return { due: iso(d), mes: false };
+  let m = String(v ?? '').trim() ? findMonth(String(v)) : null;
+  if (!m) { const c = row.cells.find(c => VD.test(norm(c))); if (c) m = findMonth(String(c)); }
+  m = m || row.ctx;
+  return m ? monthRec(m, yearIn) : null;
+}
+const sameHead = (c, h) => c.filter((x, i) => String(x ?? '').trim() && norm(x) === norm(h[i])).length >= 2;
+
+function extract(sheets){
+  let head = null; const data = [];
+  for (const sh of sheets) {
+    let ctx = findMonth(sh.name || '');
+    for (const r of sh.rows) {
+      const ne = r.filter(c => String(c ?? '').trim() !== '');
+      if (!ne.length) continue;
+      const txt = r.map(c => String(c ?? '')).join(' '), sec = VD.test(norm(txt));
+      if (ne.length <= 2) {
+        const m = findMonth(txt), rest = norm(txt).replace(MONTH_RE, '').replace(/20\d{2}|[^a-z]/g, '');
+        if (m && (sec || rest.length <= 12)) ctx = m;
+        else if (ne.length === 2 && head && !sec) data.push({ cells: r, ctx });
+        continue;
+      }
+      if (!head) { head = r.map((h, i) => String(h ?? '').trim() || 'Columna ' + (i+1)); continue; }
+      if (sameHead(r, head)) continue;
+      data.push({ cells: r, ctx });
+    }
+  }
+  return { head, data };
+}
 
 async function loadFile(f){
   note('err', ''); note('info', '');
   try {
-    const buf = await f.arrayBuffer(); let rows;
-    if (/\.pdf$/i.test(f.name)) rows = await readPdf(buf);
+    const buf = await f.arrayBuffer(); let sheets;
+    if (/\.pdf$/i.test(f.name)) sheets = [{ name: '', rows: await readPdf(buf) }];
     else {
       const wb = XLSX.read(buf, { type: 'array', cellDates: true });
-      rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true, defval: '' });
+      sheets = wb.SheetNames.map(n => ({ name: n, rows: XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: '' }) }));
     }
-    rows = rows.filter(r => r.filter(c => String(c).trim() !== '').length >= 2);
-    if (rows.length < 2) throw new Error('No encontré una tabla con encabezados y al menos un cliente.');
-    const head = rows[0].map((h, i) => String(h).trim() || 'Columna ' + (i+1));
-    ROWS = rows.slice(1);
-    for (const [id, re, optional] of COLS) {
+    const { head, data } = extract(sheets);
+    if (!head || !data.length) throw new Error('No encontré una tabla con encabezados y al menos un extintor.');
+    ROWS = data;
+    for (const [id, re, optional, label] of COLS) {
       const sel = $(id); sel.innerHTML = '';
-      if (optional) sel.add(new Option('(sin columna)', -1));
+      if (optional) sel.add(new Option(label || '(sin columna)', -1));
       head.forEach((h, i) => sel.add(new Option(h, i)));
       const idx = head.findIndex(h => re.test(norm(h)));
       sel.value = idx >= 0 ? idx : (optional ? -1 : 0);
@@ -228,38 +278,59 @@ async function loadFile(f){
 
 function doImport(){
   const g = id => +$(id).value, cc = $('cc').value.replace(/\D/g, '') || '54';
+  const yIn = +$('cYear').value.replace(/\D/g, '') || null;
   const cell = (r, i) => i < 0 ? '' : String(r[i] ?? '').trim();
   let nuevos = 0, ya = 0, sinFecha = 0; const seen = {};
-  ROWS.forEach(r => {
-    const due = parseDate(r[g('cVen')]);
-    if (!due) { sinFecha++; return; }
+  ROWS.forEach(row => {
+    const r = row.cells, dd = resolveDue(row, g('cVen'), yIn);
+    if (!dd) { sinFecha++; return; }
     const tel = cell(r, g('cTel')), phone = parsePhone(tel, cc);
-    const rec = { cliente: cell(r, g('cCli')), localidad: cell(r, g('cLoc')), tel, phone, agente: cell(r, g('cAge')), capacidad: cell(r, g('cCap')), equipo: cell(r, g('cEq')), due: iso(due) };
+    const rec = { cliente: cell(r, g('cCli')), localidad: cell(r, g('cLoc')), tel, phone, agente: cell(r, g('cAge')), capacidad: cell(r, g('cCap')), equipo: cell(r, g('cEq')), due: dd.due, mes: dd.mes };
     const base = (phone || tel.replace(/\D/g, '') || norm(rec.cliente)) + '|' + rec.due + '|' + (rec.equipo || norm(rec.agente) + norm(rec.capacidad));
     seen[base] = (seen[base] || 0) + 1;
     const id = base + '|' + seen[base], ex = DB.find(x => x.id === id);
-    if (ex) { Object.assign(ex, rec); ya++; } else { DB.push({ id, ...rec, sentAt: null, count: 0 }); nuevos++; }
+    if (ex) { Object.assign(ex, rec); ya++; } else { DB.push({ id, ...rec, sentAt: null, count: 0, otro: false, otroAt: null }); nuevos++; }
   });
   save(); render();
-  note('info', 'Importación lista: ' + nuevos + ' extintores nuevos, ' + ya + ' que ya estaban cargados' + (sinFecha ? ', ' + sinFecha + ' filas omitidas por no tener fecha válida' : '') + '.');
+  note('info', 'Importación lista: ' + nuevos + ' extintores nuevos, ' + ya + ' que ya estaban cargados' + (sinFecha ? ', ' + sinFecha + ' filas omitidas por no tener fecha ni mes de vencimiento' : '') + '.');
   $('map').hidden = true; $('file').value = ''; ROWS = [];
 }
 
 const addMonths = (s, n) => { const d = new Date(s); d.setMonth(d.getMonth() + n); return d; };
-const archived = r => !!r.sentAt && addMonths(r.sentAt, 2) <= new Date();
+const stamp = r => [r.sentAt, r.otroAt].filter(Boolean).sort().pop() || null;
+const archived = r => { const s = stamp(r); return !!s && addMonths(s, 2) <= new Date(); };
+const done = i => !!i.sentAt || !!i.otro;
 const today = () => { const t = new Date(); t.setHours(12,0,0,0); return t; };
 const daysLeft = r => Math.round((fromIso(r.due) - today()) / 864e5);
-function light(r){ const d = fromIso(r.due), t = today(); return d <= addMonths(t, 2) ? 'r' : d <= addMonths(t, 4) ? 'y' : 'g'; }
-const estado = d => d < 0 ? 'venció hace ' + (-d) + (d === -1 ? ' día' : ' días') : d === 0 ? 'vence hoy' : 'vence en ' + d + (d === 1 ? ' día' : ' días');
+const monthDiff = r => { const d = fromIso(r.due), t = new Date(); return (d.getFullYear() * 12 + d.getMonth()) - (t.getFullYear() * 12 + t.getMonth()); };
+const mesTxt = r => { const d = fromIso(r.due); return MESES[d.getMonth()].toLowerCase() + ' ' + d.getFullYear(); };
+const dueTxt = r => r.mes ? mesTxt(r).replace(/^./, c => c.toUpperCase()) : fmtIso(r.due);
+function light(r){
+  if (r.mes) { const m = monthDiff(r); return m <= 2 ? 'r' : m <= 4 ? 'y' : 'g'; }
+  const d = fromIso(r.due), t = today(); return d <= addMonths(t, 2) ? 'r' : d <= addMonths(t, 4) ? 'y' : 'g';
+}
+function estadoR(r){
+  if (r.mes) { const m = monthDiff(r); return m < 0 ? 'venció en ' + mesTxt(r) : m === 0 ? 'vence este mes' : 'vence en ' + mesTxt(r); }
+  const d = daysLeft(r);
+  return d < 0 ? 'venció hace ' + (-d) + (d === -1 ? ' día' : ' días') : d === 0 ? 'vence hoy' : 'vence en ' + d + (d === 1 ? ' día' : ' días');
+}
+function capNum(r){
+  const s = String(r.capacidad || ''), m = s.replace(',', '.').match(/\d+(\.\d+)?/);
+  if (!m) return null; let v = parseFloat(m[0]);
+  if (!/kg/i.test(s) && /\bg(r|rs|ramos?)?\b/i.test(s)) v /= 1000;
+  return v;
+}
+const capKey = r => { const n = capNum(r); return n === null ? norm(r.capacidad) : n + '|' + norm(r.capacidad).replace(/[\d.,\s]/g, ''); };
+const bigCap = r => { const n = capNum(r); return n !== null && n >= 2.5; };
 
 function equipos(items){
-  return items.map(i => '• ' + ([i.agente, i.capacidad].filter(Boolean).join(' ') || 'Extintor') + (i.equipo ? ' (ID ' + i.equipo + ')' : '') + ' – vence el ' + fmtIso(i.due)).join('\n');
+  return items.map(i => '• ' + ([i.agente, i.capacidad].filter(Boolean).join(' ') || 'Extintor') + (i.equipo ? ' (ID ' + i.equipo + ')' : '') + ' – vence ' + (i.mes ? 'en ' + mesTxt(i) : 'el ' + fmtIso(i.due))).join('\n');
 }
 function message(items){
   const f = items[0], R = (s, k, v) => s.replaceAll(k, () => v);
   let t = $('tpl').value;
   for (const [k, v] of [['{cliente}', f.cliente], ['{nombre}', f.cliente], ['{localidad}', f.localidad], ['{domicilio}', f.localidad], ['{equipos}', equipos(items)],
-    ['{agente}', f.agente], ['{capacidad}', f.capacidad], ['{id}', f.equipo], ['{vencimiento}', fmtIso(f.due)], ['{estado}', estado(daysLeft(f))]]) t = R(t, k, v);
+    ['{agente}', f.agente], ['{capacidad}', f.capacidad], ['{id}', f.equipo], ['{vencimiento}', dueTxt(f)], ['{estado}', estadoR(f)]]) t = R(t, k, v);
   return t;
 }
 function send(items){
@@ -272,6 +343,8 @@ function send(items){
 function el(tag, text, cls){ const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e; }
 function btn(text, cls, fn, disabled){ const b = el('button', text, cls); b.disabled = !!disabled; b.onclick = fn; return b; }
 const phoneTxt = r => r.phone ? '+' + r.phone : (r.tel || 'sin teléfono') + ' (teléfono no válido)';
+const listOf = b => { const t = b.items.filter(i => !i.otro); return t.length ? t : b.items; };
+const pending = b => b.items[0].phone && !b.items.every(done);
 
 function blocks(){
   const list = DB.filter(r => !archived(r)).sort((a, b) => a.due < b.due ? -1 : a.due > b.due ? 1 : a.cliente.localeCompare(b.cliente));
@@ -282,40 +355,57 @@ function blocks(){
 
 function render(){
   const f = $('flt').value;
-  VIEW = blocks().filter(b => { const all = b.items.every(i => i.sentAt); return f === 'all' || (f === 'new' && !all) || (f === 'sent' && all); });
+  VIEW = blocks().filter(b => { const all = b.items.every(done); return f === 'all' || (f === 'new' && !all) || (f === 'sent' && all); });
   const body = $('body'); body.innerHTML = ''; let cur = '';
   VIEW.forEach(b => {
     if (b.mk !== cur) {
       cur = b.mk; const inM = VIEW.filter(x => x.mk === cur), n = inM.reduce((s, x) => s + x.items.length, 0);
       const tr = el('tr', undefined, 'mes'), td = el('td', MESES[+cur.slice(5) - 1] + ' ' + cur.slice(0, 4) + ' · ' + inM.length + (inM.length === 1 ? ' cliente' : ' clientes') + ' · ' + n + (n === 1 ? ' extintor' : ' extintores'));
-      td.colSpan = 5; tr.appendChild(td); body.appendChild(tr);
+      td.colSpan = 6; tr.appendChild(td); body.appendChild(tr);
     }
-    const f0 = b.items[0], all = b.items.every(i => i.sentAt), ok = !!f0.phone;
+    const f0 = b.items[0], all = b.items.every(done), ok = !!f0.phone, list = listOf(b), nOtro = b.items.length - b.items.filter(i => !i.otro).length;
     const hr = el('tr', undefined, 'bloque' + (all ? ' sent' : ''));
     const h = el('td'); h.colSpan = 3; h.appendChild(el('strong', f0.cliente)); h.appendChild(document.createTextNode(' · ' + (f0.localidad || 'sin localidad') + ' · '));
     h.appendChild(el('span', phoneTxt(f0), ok ? '' : 'bad')); hr.appendChild(h);
-    const a = el('td'); a.colSpan = 2;
+    const a = el('td'); a.colSpan = 3;
+    const sent = b.items.filter(i => i.sentAt);
     if (all) {
-      const last = b.items.map(i => i.sentAt).sort().pop(), cnt = Math.max(...b.items.map(i => i.count || 1));
-      a.appendChild(el('div', 'Enviado el ' + fmtDate(new Date(last)) + (cnt > 1 ? ' (' + cnt + ' veces)' : ''), 'sentat'));
-      a.appendChild(btn('Reenviar', 'ghost small', () => send(b.items), !ok)); a.appendChild(document.createTextNode(' '));
-      a.appendChild(btn('Deshacer', 'ghost small', () => { b.items.forEach(i => i.sentAt = null); save(); render(); }));
-    } else a.appendChild(btn(b.items.length > 1 ? 'Enviar aviso (' + b.items.length + ' extintores)' : 'Enviar por WhatsApp', 'wa small', () => send(b.items), !ok));
+      if (sent.length) { const last = sent.map(i => i.sentAt).sort().pop(), cnt = Math.max(...sent.map(i => i.count || 1)); a.appendChild(el('div', 'Enviado el ' + fmtDate(new Date(last)) + (cnt > 1 ? ' (' + cnt + ' veces)' : ''), 'sentat')); }
+      else a.appendChild(el('div', 'Avisado por otro medio', 'sentat'));
+      if (nOtro && sent.length) a.appendChild(el('div', nOtro + (nOtro === 1 ? ' avisado' : ' avisados') + ' por otro medio', 'sentat'));
+      a.appendChild(btn(sent.length ? 'Reenviar' : 'Enviar igual por WhatsApp', 'ghost small', () => send(list), !ok));
+      if (sent.length) { a.appendChild(document.createTextNode(' ')); a.appendChild(btn('Deshacer', 'ghost small', () => { b.items.forEach(i => i.sentAt = null); save(); render(); })); }
+    } else {
+      if (nOtro) a.appendChild(el('div', nOtro + (nOtro === 1 ? ' avisado' : ' avisados') + ' por otro medio', 'sentat'));
+      a.appendChild(btn(list.length > 1 ? 'Enviar aviso (' + list.length + ' extintores)' : 'Enviar por WhatsApp', 'wa small', () => send(list), !ok));
+    }
     hr.appendChild(a); body.appendChild(hr);
-    b.items.forEach(r => {
-      const tr = el('tr', undefined, r.sentAt ? 'sent' : '');
-      tr.appendChild(el('td', r.agente)); tr.appendChild(el('td', r.capacidad)); tr.appendChild(el('td', r.equipo)); tr.appendChild(el('td', fmtIso(r.due)));
-      const st = el('td'); st.appendChild(el('span', estado(daysLeft(r)), 'tag t-' + light(r))); tr.appendChild(st); body.appendChild(tr);
+    const caps = new Map(); b.items.forEach(i => { const k = capKey(i); if (!caps.has(k)) caps.set(k, []); caps.get(k).push(i); });
+    [...caps.values()].sort((x, y) => (capNum(x[0]) ?? 1e9) - (capNum(y[0]) ?? 1e9)).forEach(gr => {
+      const ct = el('tr', undefined, 'cap'), cd = el('td', 'Capacidad ' + (gr[0].capacidad || 'sin dato') + ' · ' + gr.length + (gr.length === 1 ? ' extintor' : ' extintores'));
+      cd.colSpan = 6; ct.appendChild(cd); body.appendChild(ct);
+      gr.forEach(r => {
+        const tr = el('tr', undefined, done(r) ? 'sent' : '');
+        tr.appendChild(el('td', r.agente)); tr.appendChild(el('td', r.capacidad)); tr.appendChild(el('td', r.equipo)); tr.appendChild(el('td', dueTxt(r)));
+        const st = el('td'); st.appendChild(el('span', estadoR(r), 'tag t-' + light(r))); tr.appendChild(st);
+        const oc = el('td', undefined, 'otro');
+        if (bigCap(r)) {
+          const lb = el('label'), ck = document.createElement('input'); ck.type = 'checkbox'; ck.checked = !!r.otro;
+          ck.onchange = () => { r.otro = ck.checked; r.otroAt = ck.checked ? new Date().toISOString() : null; save(); render(); };
+          lb.appendChild(ck); lb.appendChild(document.createTextNode(' Avisado por otro medio')); oc.appendChild(lb);
+        }
+        tr.appendChild(oc); body.appendChild(tr);
+      });
     });
   });
-  const pend = VIEW.filter(b => b.items[0].phone && !b.items.every(i => i.sentAt)).length;
+  const pend = VIEW.filter(pending).length;
   $('count').textContent = VIEW.length + ' avisos en la lista. Clientes sin avisar: ' + pend + '.';
   $('next').disabled = !pend;
 
-  const H = DB.filter(r => r.sentAt).sort((a, b) => a.sentAt < b.sentAt ? 1 : -1), hb = $('hbody'); hb.innerHTML = '';
+  const H = DB.filter(r => r.sentAt || r.otro).sort((a, b) => stamp(a) < stamp(b) ? 1 : -1), hb = $('hbody'); hb.innerHTML = '';
   H.forEach(r => {
-    const tr = el('tr');
-    [r.cliente, r.agente, r.capacidad, r.equipo, fmtIso(r.due), fmtDate(new Date(r.sentAt)), String(r.count || 1), archived(r) ? 'Solo historial' : 'También en la lista'].forEach(t => tr.appendChild(el('td', t)));
+    const tr = el('tr'), medio = r.otro && (!r.sentAt || (r.otroAt || '') > r.sentAt) ? 'Otro medio' : 'WhatsApp';
+    [r.cliente, r.agente, r.capacidad, r.equipo, dueTxt(r), fmtDate(new Date(stamp(r))), medio, String(r.count || 0), archived(r) ? 'Solo historial' : 'También en la lista'].forEach(t => tr.appendChild(el('td', t)));
     const ac = el('td'); ac.appendChild(btn('Reenviar', 'ghost small', () => send([r]), !r.phone)); tr.appendChild(ac); hb.appendChild(tr);
   });
   $('hcount').textContent = H.length + ' extintores avisados. Al reenviar, vuelven a la lista principal por dos meses más.';
@@ -330,14 +420,16 @@ $('flt').onchange = render;
 const oldTpl = store.get('tpl2', null);
 $('tpl').value = store.get('tpl3', oldTpl && oldTpl !== OLD_TPL ? oldTpl : DEFAULT_TPL);
 $('tpl').addEventListener('input', () => store.set('tpl3', $('tpl').value));
-$('next').onclick = () => { const b = VIEW.find(b => b.items[0].phone && !b.items.every(i => i.sentAt)); if (b) send(b.items); };
+$('next').onclick = () => { const b = VIEW.find(pending); if (b) send(listOf(b)); };
 $('wipe').onclick = () => { if (confirm('¿Borrar todos los clientes y el historial de este navegador?')) { DB = []; save(); render(); } };
 $('sample').onclick = () => {
-  const p = n => fmtDate(new Date(Date.now() + n * 864e5));
-  const csv = 'Cliente,Localidad,Teléfono,Agente,Capacidad,ID del equipo,Vencimiento\n' +
-    'Juan Pérez,Posadas,3764 15-123456,Polvo ABC,5 kg,EXT-001,' + p(10) + '\nJuan Pérez,Posadas,3764 15-123456,CO2,3.5 kg,EXT-002,' + p(10) + '\n' +
-    'María Gómez,Oberá,03764-456789,Polvo ABC,10 kg,EXT-014,' + p(-5) + '\nTaller Sur,Garupá,3764 654321,Agua,10 L,EXT-020,' + p(100) + '\n' +
-    'Almacén Norte,Eldorado,3751 456789,Polvo ABC,5 kg,EXT-031,' + p(200) + '\n';
+  const mn = n => { const t = new Date(), d = new Date(t.getFullYear(), t.getMonth() + n, 1); return MESES[d.getMonth()] + ' ' + d.getFullYear(); };
+  const csv = 'Cliente,Localidad,Teléfono,Agente,Capacidad,ID del equipo\n' +
+    'Vencimiento Detallado: ' + mn(1) + '\n' +
+    'Juan Pérez,Posadas,3764 15-123456,Polvo ABC,5 kg,EXT-001\nJuan Pérez,Posadas,3764 15-123456,Polvo ABC,5 kg,EXT-002\nJuan Pérez,Posadas,3764 15-123456,CO2,1 kg,EXT-003\n' +
+    'María Gómez,Oberá,03764-456789,Agua,10 L,EXT-014\n' +
+    'Vencimiento Detallado: ' + mn(3) + '\nTaller Sur,Garupá,3764 654321,Polvo ABC,2.5 kg,EXT-020\n' +
+    'Vencimiento Detallado: ' + mn(6) + '\nAlmacén Norte,Eldorado,3751 456789,Polvo ABC,5 kg,EXT-031\n';
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv' })); a.download = 'ejemplo-clientes.csv'; a.click();
 };
 render();

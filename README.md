@@ -23,6 +23,8 @@ Los datos se procesan en tu navegador y no se suben a ningún lado.
 - Si un cliente tiene varios extintores que vencen el mismo mes, van juntos en un bloque y se envía un solo mensaje con todos.
 - Semáforo: rojo = 2 meses o menos (incluye vencidos), amarillo = entre 2 y 4 meses, verde = más de 4 meses.
 - Después de enviar, el bloque queda marcado con la fecha y se puede reenviar. Dos meses después del envío pasa a la pestaña Historial.
+- Vencimiento: puede venir en una columna o en filas como «Vencimiento Detallado: Marzo 2027» (también por pestaña con nombre de mes). Si solo se conoce el mes, se toma ese mes completo.
+- Dentro de cada cliente, los extintores se subagrupan por capacidad. En los de 2,5 o más se puede tildar «Avisado por otro medio»; esos no se incluyen en el mensaje de WhatsApp.
 - La lista se ordena por vencimiento y se agrupa por mes.
 - Los datos están en el navegador de esa PC: si cambiás de equipo o de navegador, no se copian.
 
