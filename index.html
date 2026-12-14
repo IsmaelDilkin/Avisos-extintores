@@ -49,6 +49,7 @@ tr.sent td{color:var(--soft)}
 .legend{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center}
 tr.cap td{font-weight:700;border-left:6px solid var(--blue);padding-left:14px}
 .otro label{display:flex;gap:6px;align-items:center;margin:0;font-size:.88rem}
+tr.sec td{background:var(--blue);color:var(--ink);font-weight:700}
 </style>
 </head>
 <body>
@@ -103,12 +104,11 @@ tr.cap td{font-weight:700;border-left:6px solid var(--blue);padding-left:14px}
       <div class="row">
         <div style="width:220px"><label for="flt">Mostrar</label>
           <select id="flt"><option value="all">Todos</option><option value="new">Sin avisar</option><option value="sent">Ya avisados</option></select></div>
-        <div style="width:260px"><label for="org">Organizar por</label><select id="org"><option value="cap">Capacidad y, dentro, cliente</option><option value="cli">Cliente y, dentro, capacidad</option></select></div>
         <button class="wa" id="next">Abrir siguiente sin avisar</button>
       </div>
       <p class="hint legend"><span class="tag t-r">Rojo</span> 2 meses o menos (incluye vencidos) <span class="tag t-y">Amarillo</span> entre 2 y 4 meses <span class="tag t-g">Verde</span> más de 4 meses</p>
       <p class="hint" id="count"></p>
-      <p class="hint">Ordenados por vencimiento y agrupados por mes. En «Organizar por» elegís si dentro de cada mes se agrupa primero por capacidad (de menor a mayor) y luego por cliente, o al revés. Cada botón envía un solo mensaje con todos los extintores del cliente en ese mes. En los de 2,5 o más podés tildar «Avisado por otro medio». Dos meses después del envío, pasan al historial. El navegador no permite abrir muchas ventanas juntas, por eso se envía de a un cliente.</p>
+      <p class="hint">Dentro de cada mes van primero los clientes con más de un extintor (juntos, en un bloque por cliente) y después los de un solo extintor, en bloques por capacidad de menor a mayor y por orden alfabético. Cada botón envía un solo mensaje con todos los extintores del cliente en ese mes. En los de 2,5 o más podés tildar «Avisado por otro medio». Dos meses después del envío, pasan al historial. El navegador no permite abrir muchas ventanas juntas, por eso se envía de a un cliente.</p>
       <div class="tw"><table>
         <thead><tr><th>Agente</th><th>Capacidad</th><th>ID del equipo</th><th>Vencimiento</th><th>Estado</th><th>Otro medio</th></tr></thead>
         <tbody id="body"></tbody>
@@ -383,6 +383,8 @@ function groupCaps(items){
 }
 const capLabel = g => 'Capacidad ' + (g[0].capacidad || 'sin dato') + ' · ' + g.length + (g.length === 1 ? ' extintor' : ' extintores');
 function capRow(t){ const tr = el('tr', undefined, 'cap'), td = el('td', t); td.colSpan = 6; tr.appendChild(td); return tr; }
+const byName = (a, b) => norm(a.items[0].cliente).localeCompare(norm(b.items[0].cliente), 'es');
+function secRow(t){ const tr = el('tr', undefined, 'sec'), td = el('td', t); td.colSpan = 6; tr.appendChild(td); return tr; }
 function headRow(b){
   const f0 = b.items[0], all = b.items.every(done), ok = !!f0.phone, list = listOf(b), nOtro = b.items.length - b.items.filter(i => !i.otro).length;
   const hr = el('tr', undefined, 'bloque' + (all ? ' sent' : ''));
@@ -418,20 +420,24 @@ function itemRows(items){
 }
 
 function render(){
-  const f = $('flt').value, org = $('org').value;
+  const f = $('flt').value;
   VIEW = blocks().filter(b => { const all = b.items.every(done); return f === 'all' || (f === 'new' && !all) || (f === 'sent' && all); });
   const body = $('body'); body.innerHTML = '';
   [...new Set(VIEW.map(b => b.mk))].forEach(mk => {
     const inM = VIEW.filter(b => b.mk === mk), n = inM.reduce((s, x) => s + x.items.length, 0);
     const mr = el('tr', undefined, 'mes'), md = el('td', MESES[+mk.slice(5) - 1] + ' ' + mk.slice(0, 4) + ' · ' + inM.length + (inM.length === 1 ? ' cliente' : ' clientes') + ' · ' + n + (n === 1 ? ' extintor' : ' extintores'));
     md.colSpan = 6; mr.appendChild(md); body.appendChild(mr);
-    if (org === 'cli') {
-      inM.forEach(b => { body.appendChild(headRow(b)); groupCaps(b.items).forEach(g => { body.appendChild(capRow(capLabel(g))); itemRows(g).forEach(t => body.appendChild(t)); }); });
-    } else {
-      groupCaps(inM.flatMap(b => b.items)).forEach(g => {
-        const cl = inM.filter(b => b.items.some(i => g.includes(i)));
-        body.appendChild(capRow(capLabel(g) + ' · ' + cl.length + (cl.length === 1 ? ' cliente' : ' clientes')));
-        cl.forEach(b => { body.appendChild(headRow(b)); itemRows(b.items.filter(i => g.includes(i))).forEach(t => body.appendChild(t)); });
+    const multi = inM.filter(b => b.items.length > 1).sort(byName), singles = inM.filter(b => b.items.length === 1), cnt = (n, w) => n + (n === 1 ? ' ' + w : ' ' + w + 's');
+    if (multi.length) {
+      body.appendChild(secRow('Clientes con más de un extintor · ' + cnt(multi.length, 'cliente')));
+      multi.forEach(b => { body.appendChild(headRow(b)); groupCaps(b.items).forEach(g => { body.appendChild(capRow(capLabel(g))); itemRows(g).forEach(t => body.appendChild(t)); }); });
+    }
+    if (singles.length) {
+      body.appendChild(secRow('Clientes con un solo extintor · ' + cnt(singles.length, 'cliente')));
+      groupCaps(singles.flatMap(b => b.items)).forEach(g => {
+        const cl = singles.filter(b => g.includes(b.items[0])).sort(byName);
+        body.appendChild(capRow(capLabel(g) + ' · ' + cnt(cl.length, 'cliente')));
+        cl.forEach(b => { body.appendChild(headRow(b)); itemRows(b.items).forEach(t => body.appendChild(t)); });
       });
     }
   });
@@ -469,8 +475,6 @@ $('sample').onclick = () => {
     'Vencimiento Detallado: ' + mn(6) + '\nAlmacén Norte,Eldorado,T: 3751-431122 / C: 3751 456789,Polvo ABC,5 kg,EXT-031\n';
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv' })); a.download = 'ejemplo-clientes.csv'; a.click();
 };
-$('org').value = store.get('org', 'cap');
-$('org').onchange = () => { store.set('org', $('org').value); render(); };
 render();
 </script>
 </body>
