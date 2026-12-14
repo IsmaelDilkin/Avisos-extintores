@@ -25,6 +25,8 @@ Los datos se procesan en tu navegador y no se suben a ningún lado.
 - Después de enviar, el bloque queda marcado con la fecha y se puede reenviar. Dos meses después del envío pasa a la pestaña Historial.
 - Vencimiento: puede venir en una columna o en filas como «Vencimiento Detallado: Marzo 2027» (también por pestaña con nombre de mes). Si solo se conoce el mes, se toma ese mes completo.
 - Dentro de cada cliente, los extintores se subagrupan por capacidad. En los de 2,5 o más se puede tildar «Avisado por otro medio»; esos no se incluyen en el mensaje de WhatsApp.
+- Teléfonos: en la columna Teléfono pueden venir dos números separados por «/», con T (teléfono) o C (celular), por ejemplo «T: 4422334 / C: 3764 15-123456». El WhatsApp se envía al celular; si solo hay teléfono, el cliente queda marcado como sin celular.
+- «Organizar por» permite ver cada mes agrupado por capacidad (de menor a mayor) y luego por cliente, o por cliente y luego por capacidad.
 - La lista se ordena por vencimiento y se agrupa por mes.
 - Los datos están en el navegador de esa PC: si cambiás de equipo o de navegador, no se copian.
 

@@ -66,13 +66,13 @@ tr.cap td{font-weight:700;border-left:6px solid var(--blue);padding-left:14px}
       </div>
       <button class="ghost" id="sample">Descargar planilla de ejemplo</button>
     </div>
-    <p class="hint">Columnas: Cliente, Localidad, Teléfono, Agente, Capacidad, ID del equipo y Vencimiento (puede ser una columna o una fila «Vencimiento Detallado» con el mes). Una fila por extintor. El PDF debe tener texto seleccionable. Los datos quedan guardados solo en este navegador.</p>
+    <p class="hint">Columnas: Cliente, Localidad, Teléfono, Agente, Capacidad, ID del equipo y Vencimiento (puede ser una columna o una fila «Vencimiento Detallado» con el mes). Una fila por extintor. En Teléfono pueden venir los dos números separados por «/», con T (teléfono) o C (celular), por ejemplo «T: 4422334 / C: 3764 15-123456»: el aviso se envía al celular. El PDF debe tener texto seleccionable. Los datos quedan guardados solo en este navegador.</p>
     <div class="msg" id="err"></div>
     <div id="map" hidden style="margin-top:14px">
       <div class="grid4">
         <div><label for="cCli">Columna Cliente</label><select id="cCli"></select></div>
         <div><label for="cLoc">Columna Localidad</label><select id="cLoc"></select></div>
-        <div><label for="cTel">Columna Teléfono</label><select id="cTel"></select></div>
+        <div><label for="cTel">Columna Teléfono / celular</label><select id="cTel"></select></div>
         <div><label for="cAge">Columna Agente extintor</label><select id="cAge"></select></div>
         <div><label for="cCap">Columna Capacidad</label><select id="cCap"></select></div>
         <div><label for="cEq">Columna ID del equipo</label><select id="cEq"></select></div>
@@ -103,11 +103,12 @@ tr.cap td{font-weight:700;border-left:6px solid var(--blue);padding-left:14px}
       <div class="row">
         <div style="width:220px"><label for="flt">Mostrar</label>
           <select id="flt"><option value="all">Todos</option><option value="new">Sin avisar</option><option value="sent">Ya avisados</option></select></div>
+        <div style="width:260px"><label for="org">Organizar por</label><select id="org"><option value="cap">Capacidad y, dentro, cliente</option><option value="cli">Cliente y, dentro, capacidad</option></select></div>
         <button class="wa" id="next">Abrir siguiente sin avisar</button>
       </div>
       <p class="hint legend"><span class="tag t-r">Rojo</span> 2 meses o menos (incluye vencidos) <span class="tag t-y">Amarillo</span> entre 2 y 4 meses <span class="tag t-g">Verde</span> más de 4 meses</p>
       <p class="hint" id="count"></p>
-      <p class="hint">Ordenados por vencimiento y agrupados por mes; los extintores de un mismo cliente van juntos en un bloque y, dentro de cada cliente, se subagrupan por capacidad. En los de 2,5 o más podés tildar «Avisado por otro medio». Dos meses después del envío, pasan al historial. El navegador no permite abrir muchas ventanas juntas, por eso se envía de a un cliente.</p>
+      <p class="hint">Ordenados por vencimiento y agrupados por mes. En «Organizar por» elegís si dentro de cada mes se agrupa primero por capacidad (de menor a mayor) y luego por cliente, o al revés. Cada botón envía un solo mensaje con todos los extintores del cliente en ese mes. En los de 2,5 o más podés tildar «Avisado por otro medio». Dos meses después del envío, pasan al historial. El navegador no permite abrir muchas ventanas juntas, por eso se envía de a un cliente.</p>
       <div class="tw"><table>
         <thead><tr><th>Agente</th><th>Capacidad</th><th>ID del equipo</th><th>Vencimiento</th><th>Estado</th><th>Otro medio</th></tr></thead>
         <tbody id="body"></tbody>
@@ -276,6 +277,21 @@ async function loadFile(f){
   } catch (e) { note('err', 'No se pudo leer el archivo: ' + e.message); }
 }
 
+const CEL_TAG = /^(c|cel|cels|celular|celulares|cl|movil|wsp|whatsapp|wa)$/, TEL_TAG = /^(t|tel|tels|telefono|telefonos|tf|tlf|fijo)$/;
+function parsePhones(raw, cc){
+  const cel = [], fijo = [], free = [];
+  String(raw ?? '').split(/[\/;|]/).map(p => p.trim()).filter(Boolean).forEach(p => {
+    let tag = '', num = p, m = p.match(/^([A-Za-zÁÉÍÓÚáéíóúñ]+)\.?\s*[:\-]?\s*(.*)$/), m2 = p.match(/^(.*?)\(\s*([A-Za-z]+)\s*\)\s*$/);
+    if (m && (CEL_TAG.test(norm(m[1])) || TEL_TAG.test(norm(m[1])))) { tag = norm(m[1]); num = m[2]; }
+    else if (m2 && (CEL_TAG.test(norm(m2[2])) || TEL_TAG.test(norm(m2[2])))) { tag = norm(m2[2]); num = m2[1]; }
+    if (!/\d/.test(num)) return;
+    (CEL_TAG.test(tag) ? cel : TEL_TAG.test(tag) ? fijo : free).push(num.trim());
+  });
+  const cands = cel.length ? cel : free; let phone = '';
+  for (const c of cands) { phone = parsePhone(c, cc); if (phone) break; }
+  return { phone, cel: cands.join(' / '), fijo: (cel.length ? fijo.concat(free) : fijo).join(' / ') };
+}
+
 function doImport(){
   const g = id => +$(id).value, cc = $('cc').value.replace(/\D/g, '') || '54';
   const yIn = +$('cYear').value.replace(/\D/g, '') || null;
@@ -284,8 +300,8 @@ function doImport(){
   ROWS.forEach(row => {
     const r = row.cells, dd = resolveDue(row, g('cVen'), yIn);
     if (!dd) { sinFecha++; return; }
-    const tel = cell(r, g('cTel')), phone = parsePhone(tel, cc);
-    const rec = { cliente: cell(r, g('cCli')), localidad: cell(r, g('cLoc')), tel, phone, agente: cell(r, g('cAge')), capacidad: cell(r, g('cCap')), equipo: cell(r, g('cEq')), due: dd.due, mes: dd.mes };
+    const tel = cell(r, g('cTel')), pp = parsePhones(tel, cc), phone = pp.phone;
+    const rec = { cliente: cell(r, g('cCli')), localidad: cell(r, g('cLoc')), tel, phone, cel: pp.cel, fijo: pp.fijo, agente: cell(r, g('cAge')), capacidad: cell(r, g('cCap')), equipo: cell(r, g('cEq')), due: dd.due, mes: dd.mes };
     const base = (phone || tel.replace(/\D/g, '') || norm(rec.cliente)) + '|' + rec.due + '|' + (rec.equipo || norm(rec.agente) + norm(rec.capacidad));
     seen[base] = (seen[base] || 0) + 1;
     const id = base + '|' + seen[base], ex = DB.find(x => x.id === id);
@@ -315,9 +331,10 @@ function estadoR(r){
   return d < 0 ? 'venció hace ' + (-d) + (d === -1 ? ' día' : ' días') : d === 0 ? 'vence hoy' : 'vence en ' + d + (d === 1 ? ' día' : ' días');
 }
 function capNum(r){
-  const s = String(r.capacidad || ''), m = s.replace(',', '.').match(/\d+(\.\d+)?/);
-  if (!m) return null; let v = parseFloat(m[0]);
-  if (!/kg/i.test(s) && /\bg(r|rs|ramos?)?\b/i.test(s)) v /= 1000;
+  const t = String(r.capacidad || '').replace(/(\d)\s*½/, '$1.5').replace('½', '0.5').replace(',', '.');
+  const m = t.match(/(\d+(?:\.\d+)?)\s*(kgs?|kilos?|k|lts?|l|litros?|grs?|g|gramos?)\b/i) || t.match(/\b\d+(?:\.\d+)?\b/);
+  if (!m) return null;
+  let v = parseFloat(m[1] ?? m[0]); if (/^(g|gr|grs|gramos?)$/i.test(m[2] || '')) v /= 1000;
   return v;
 }
 const capKey = r => { const n = capNum(r); return n === null ? norm(r.capacidad) : n + '|' + norm(r.capacidad).replace(/[\d.,\s]/g, ''); };
@@ -342,7 +359,6 @@ function send(items){
 
 function el(tag, text, cls){ const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e; }
 function btn(text, cls, fn, disabled){ const b = el('button', text, cls); b.disabled = !!disabled; b.onclick = fn; return b; }
-const phoneTxt = r => r.phone ? '+' + r.phone : (r.tel || 'sin teléfono') + ' (teléfono no válido)';
 const listOf = b => { const t = b.items.filter(i => !i.otro); return t.length ? t : b.items; };
 const pending = b => b.items[0].phone && !b.items.every(done);
 
@@ -353,50 +369,71 @@ function blocks(){
   return [...map.values()];
 }
 
+function phoneParts(r){
+  const out = [];
+  if (r.cel) out.push({ t: 'Cel: ' + r.cel });
+  if (r.fijo) out.push({ t: 'Tel: ' + r.fijo });
+  if (!r.cel && !r.fijo && r.tel) out.push({ t: (r.phone ? 'Cel: ' : 'Tel: ') + r.tel });
+  if (!r.phone) out.push({ t: 'sin celular válido: no se puede enviar por WhatsApp', bad: true });
+  return out;
+}
+function groupCaps(items){
+  const caps = new Map(); items.forEach(i => { const k = capKey(i); if (!caps.has(k)) caps.set(k, []); caps.get(k).push(i); });
+  return [...caps.values()].sort((x, y) => (capNum(x[0]) ?? 1e9) - (capNum(y[0]) ?? 1e9) || norm(x[0].capacidad).localeCompare(norm(y[0].capacidad)));
+}
+const capLabel = g => 'Capacidad ' + (g[0].capacidad || 'sin dato') + ' · ' + g.length + (g.length === 1 ? ' extintor' : ' extintores');
+function capRow(t){ const tr = el('tr', undefined, 'cap'), td = el('td', t); td.colSpan = 6; tr.appendChild(td); return tr; }
+function headRow(b){
+  const f0 = b.items[0], all = b.items.every(done), ok = !!f0.phone, list = listOf(b), nOtro = b.items.length - b.items.filter(i => !i.otro).length;
+  const hr = el('tr', undefined, 'bloque' + (all ? ' sent' : ''));
+  const h = el('td'); h.colSpan = 3; h.appendChild(el('strong', f0.cliente)); h.appendChild(document.createTextNode(' · ' + (f0.localidad || 'sin localidad')));
+  phoneParts(f0).forEach(p => { h.appendChild(document.createTextNode(' · ')); h.appendChild(el('span', p.t, p.bad ? 'bad' : '')); });
+  hr.appendChild(h);
+  const a = el('td'), sent = b.items.filter(i => i.sentAt); a.colSpan = 3;
+  if (all) {
+    if (sent.length) { const last = sent.map(i => i.sentAt).sort().pop(), cnt = Math.max(...sent.map(i => i.count || 1)); a.appendChild(el('div', 'Enviado el ' + fmtDate(new Date(last)) + (cnt > 1 ? ' (' + cnt + ' veces)' : ''), 'sentat')); }
+    else a.appendChild(el('div', 'Avisado por otro medio', 'sentat'));
+    if (nOtro && sent.length) a.appendChild(el('div', nOtro + (nOtro === 1 ? ' avisado' : ' avisados') + ' por otro medio', 'sentat'));
+    a.appendChild(btn(sent.length ? 'Reenviar' : 'Enviar igual por WhatsApp', 'ghost small', () => send(list), !ok));
+    if (sent.length) { a.appendChild(document.createTextNode(' ')); a.appendChild(btn('Deshacer', 'ghost small', () => { b.items.forEach(i => i.sentAt = null); save(); render(); })); }
+  } else {
+    if (nOtro) a.appendChild(el('div', nOtro + (nOtro === 1 ? ' avisado' : ' avisados') + ' por otro medio', 'sentat'));
+    a.appendChild(btn(list.length > 1 ? 'Enviar aviso (' + list.length + ' extintores)' : 'Enviar por WhatsApp', 'wa small', () => send(list), !ok));
+  }
+  hr.appendChild(a); return hr;
+}
+function itemRows(items){
+  return items.map(r => {
+    const tr = el('tr', undefined, done(r) ? 'sent' : '');
+    tr.appendChild(el('td', r.agente)); tr.appendChild(el('td', r.capacidad)); tr.appendChild(el('td', r.equipo)); tr.appendChild(el('td', dueTxt(r)));
+    const st = el('td'); st.appendChild(el('span', estadoR(r), 'tag t-' + light(r))); tr.appendChild(st);
+    const oc = el('td', undefined, 'otro');
+    if (bigCap(r)) {
+      const lb = el('label'), ck = document.createElement('input'); ck.type = 'checkbox'; ck.checked = !!r.otro;
+      ck.onchange = () => { r.otro = ck.checked; r.otroAt = ck.checked ? new Date().toISOString() : null; save(); render(); };
+      lb.appendChild(ck); lb.appendChild(document.createTextNode(' Avisado por otro medio')); oc.appendChild(lb);
+    }
+    tr.appendChild(oc); return tr;
+  });
+}
+
 function render(){
-  const f = $('flt').value;
+  const f = $('flt').value, org = $('org').value;
   VIEW = blocks().filter(b => { const all = b.items.every(done); return f === 'all' || (f === 'new' && !all) || (f === 'sent' && all); });
-  const body = $('body'); body.innerHTML = ''; let cur = '';
-  VIEW.forEach(b => {
-    if (b.mk !== cur) {
-      cur = b.mk; const inM = VIEW.filter(x => x.mk === cur), n = inM.reduce((s, x) => s + x.items.length, 0);
-      const tr = el('tr', undefined, 'mes'), td = el('td', MESES[+cur.slice(5) - 1] + ' ' + cur.slice(0, 4) + ' · ' + inM.length + (inM.length === 1 ? ' cliente' : ' clientes') + ' · ' + n + (n === 1 ? ' extintor' : ' extintores'));
-      td.colSpan = 6; tr.appendChild(td); body.appendChild(tr);
-    }
-    const f0 = b.items[0], all = b.items.every(done), ok = !!f0.phone, list = listOf(b), nOtro = b.items.length - b.items.filter(i => !i.otro).length;
-    const hr = el('tr', undefined, 'bloque' + (all ? ' sent' : ''));
-    const h = el('td'); h.colSpan = 3; h.appendChild(el('strong', f0.cliente)); h.appendChild(document.createTextNode(' · ' + (f0.localidad || 'sin localidad') + ' · '));
-    h.appendChild(el('span', phoneTxt(f0), ok ? '' : 'bad')); hr.appendChild(h);
-    const a = el('td'); a.colSpan = 3;
-    const sent = b.items.filter(i => i.sentAt);
-    if (all) {
-      if (sent.length) { const last = sent.map(i => i.sentAt).sort().pop(), cnt = Math.max(...sent.map(i => i.count || 1)); a.appendChild(el('div', 'Enviado el ' + fmtDate(new Date(last)) + (cnt > 1 ? ' (' + cnt + ' veces)' : ''), 'sentat')); }
-      else a.appendChild(el('div', 'Avisado por otro medio', 'sentat'));
-      if (nOtro && sent.length) a.appendChild(el('div', nOtro + (nOtro === 1 ? ' avisado' : ' avisados') + ' por otro medio', 'sentat'));
-      a.appendChild(btn(sent.length ? 'Reenviar' : 'Enviar igual por WhatsApp', 'ghost small', () => send(list), !ok));
-      if (sent.length) { a.appendChild(document.createTextNode(' ')); a.appendChild(btn('Deshacer', 'ghost small', () => { b.items.forEach(i => i.sentAt = null); save(); render(); })); }
+  const body = $('body'); body.innerHTML = '';
+  [...new Set(VIEW.map(b => b.mk))].forEach(mk => {
+    const inM = VIEW.filter(b => b.mk === mk), n = inM.reduce((s, x) => s + x.items.length, 0);
+    const mr = el('tr', undefined, 'mes'), md = el('td', MESES[+mk.slice(5) - 1] + ' ' + mk.slice(0, 4) + ' · ' + inM.length + (inM.length === 1 ? ' cliente' : ' clientes') + ' · ' + n + (n === 1 ? ' extintor' : ' extintores'));
+    md.colSpan = 6; mr.appendChild(md); body.appendChild(mr);
+    if (org === 'cli') {
+      inM.forEach(b => { body.appendChild(headRow(b)); groupCaps(b.items).forEach(g => { body.appendChild(capRow(capLabel(g))); itemRows(g).forEach(t => body.appendChild(t)); }); });
     } else {
-      if (nOtro) a.appendChild(el('div', nOtro + (nOtro === 1 ? ' avisado' : ' avisados') + ' por otro medio', 'sentat'));
-      a.appendChild(btn(list.length > 1 ? 'Enviar aviso (' + list.length + ' extintores)' : 'Enviar por WhatsApp', 'wa small', () => send(list), !ok));
-    }
-    hr.appendChild(a); body.appendChild(hr);
-    const caps = new Map(); b.items.forEach(i => { const k = capKey(i); if (!caps.has(k)) caps.set(k, []); caps.get(k).push(i); });
-    [...caps.values()].sort((x, y) => (capNum(x[0]) ?? 1e9) - (capNum(y[0]) ?? 1e9)).forEach(gr => {
-      const ct = el('tr', undefined, 'cap'), cd = el('td', 'Capacidad ' + (gr[0].capacidad || 'sin dato') + ' · ' + gr.length + (gr.length === 1 ? ' extintor' : ' extintores'));
-      cd.colSpan = 6; ct.appendChild(cd); body.appendChild(ct);
-      gr.forEach(r => {
-        const tr = el('tr', undefined, done(r) ? 'sent' : '');
-        tr.appendChild(el('td', r.agente)); tr.appendChild(el('td', r.capacidad)); tr.appendChild(el('td', r.equipo)); tr.appendChild(el('td', dueTxt(r)));
-        const st = el('td'); st.appendChild(el('span', estadoR(r), 'tag t-' + light(r))); tr.appendChild(st);
-        const oc = el('td', undefined, 'otro');
-        if (bigCap(r)) {
-          const lb = el('label'), ck = document.createElement('input'); ck.type = 'checkbox'; ck.checked = !!r.otro;
-          ck.onchange = () => { r.otro = ck.checked; r.otroAt = ck.checked ? new Date().toISOString() : null; save(); render(); };
-          lb.appendChild(ck); lb.appendChild(document.createTextNode(' Avisado por otro medio')); oc.appendChild(lb);
-        }
-        tr.appendChild(oc); body.appendChild(tr);
+      groupCaps(inM.flatMap(b => b.items)).forEach(g => {
+        const cl = inM.filter(b => b.items.some(i => g.includes(i)));
+        body.appendChild(capRow(capLabel(g) + ' · ' + cl.length + (cl.length === 1 ? ' cliente' : ' clientes')));
+        cl.forEach(b => { body.appendChild(headRow(b)); itemRows(b.items.filter(i => g.includes(i))).forEach(t => body.appendChild(t)); });
       });
-    });
+    }
   });
   const pend = VIEW.filter(pending).length;
   $('count').textContent = VIEW.length + ' avisos en la lista. Clientes sin avisar: ' + pend + '.';
@@ -426,12 +463,14 @@ $('sample').onclick = () => {
   const mn = n => { const t = new Date(), d = new Date(t.getFullYear(), t.getMonth() + n, 1); return MESES[d.getMonth()] + ' ' + d.getFullYear(); };
   const csv = 'Cliente,Localidad,Teléfono,Agente,Capacidad,ID del equipo\n' +
     'Vencimiento Detallado: ' + mn(1) + '\n' +
-    'Juan Pérez,Posadas,3764 15-123456,Polvo ABC,5 kg,EXT-001\nJuan Pérez,Posadas,3764 15-123456,Polvo ABC,5 kg,EXT-002\nJuan Pérez,Posadas,3764 15-123456,CO2,1 kg,EXT-003\n' +
-    'María Gómez,Oberá,03764-456789,Agua,10 L,EXT-014\n' +
-    'Vencimiento Detallado: ' + mn(3) + '\nTaller Sur,Garupá,3764 654321,Polvo ABC,2.5 kg,EXT-020\n' +
-    'Vencimiento Detallado: ' + mn(6) + '\nAlmacén Norte,Eldorado,3751 456789,Polvo ABC,5 kg,EXT-031\n';
+    'Juan Pérez,Posadas,T: 03764-442233 / C: 3764 15-123456,Polvo ABC,5 kg,EXT-001\nJuan Pérez,Posadas,T: 03764-442233 / C: 3764 15-123456,Polvo ABC,5 kg,EXT-002\nJuan Pérez,Posadas,T: 03764-442233 / C: 3764 15-123456,CO2,1 kg,EXT-003\n' +
+    'María Gómez,Oberá,C: 03764-456789,Agua,10 L,EXT-014\n' +
+    'Vencimiento Detallado: ' + mn(3) + '\nTaller Sur,Garupá,T: 3764 654321,Polvo ABC,2.5 kg,EXT-020\n' +
+    'Vencimiento Detallado: ' + mn(6) + '\nAlmacén Norte,Eldorado,T: 3751-431122 / C: 3751 456789,Polvo ABC,5 kg,EXT-031\n';
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv' })); a.download = 'ejemplo-clientes.csv'; a.click();
 };
+$('org').value = store.get('org', 'cap');
+$('org').onchange = () => { store.set('org', $('org').value); render(); };
 render();
 </script>
 </body>
