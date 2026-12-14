@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Avisos de vencimiento de extintores</title>
+<style>
+:root{--bg:#eef1f3;--panel:#fff;--ink:#1d2428;--mute:#5b676e;--line:#d5dbe0;--red:#c8321f;--wa:#17803f;--warn:#fff1d6}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+header{background:var(--ink);color:#fff;padding:20px 24px;border-bottom:6px solid var(--red)}
+h1{margin:0;font-size:1.5rem;letter-spacing:.2px}
+header p{margin:4px 0 0;color:#c4ccd1;max-width:70ch}
+main{max-width:1100px;margin:0 auto;padding:20px 16px 60px;display:grid;gap:16px}
+section{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:18px}
+h2{margin:0 0 10px;font-size:1.1rem}
+label{display:block;font-weight:600;font-size:.9rem;margin-bottom:4px}
+input,select,textarea,button{font:inherit}
+input[type=text],input[type=number],select,textarea{width:100%;padding:8px 10px;border:1px solid #aab4ba;border-radius:4px;background:#fff;color:var(--ink)}
+textarea{min-height:110px;resize:vertical}
+button{cursor:pointer;border:0;border-radius:4px;padding:9px 14px;font-weight:600;background:var(--ink);color:#fff}
+button.wa{background:var(--wa)}
+button.ghost{background:#e4e9ec;color:var(--ink)}
+button:disabled{opacity:.45;cursor:not-allowed}
+:focus-visible{outline:3px solid #1b6ec2;outline-offset:2px}
+.grid4{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+.hint{color:var(--mute);font-size:.88rem;margin:6px 0 0}
+.msg{padding:10px 12px;border-radius:4px;background:var(--warn);margin-top:10px;display:none}
+.msg.on{display:block}
+.tw{overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:720px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{font-size:.85rem;color:var(--mute)}
+.tag{display:inline-block;padding:2px 8px;border-radius:10px;font-size:.82rem;font-weight:600}
+.t-venc{background:#fbd9d3;color:#8d1d10}.t-prox{background:#ffe9b8;color:#6b4a00}.t-ok{background:#dcefe2;color:#14532d}
+tr.sent td{opacity:.55}
+.bad{color:#8d1d10;font-size:.85rem}
+</style>
+</head>
+<body>
+<header>
+  <h1>Avisos de vencimiento de extintores</h1>
+  <p>Importá tu lista de clientes, revisá quién vence y abrí WhatsApp con el mensaje ya escrito para cada uno.</p>
+</header>
+<main>
+  <section>
+    <h2>1. Importar la tabla de clientes</h2>
+    <div class="row">
+      <div style="flex:1;min-width:240px">
+        <label for="file">Archivo (Excel, Calc, CSV o PDF)</label>
+        <input id="file" type="file" accept=".xlsx,.xls,.ods,.csv,.pdf">
+      </div>
+      <button class="ghost" id="sample">Descargar planilla de ejemplo</button>
+    </div>
+    <p class="hint">Columnas esperadas: Nombre, Domicilio, Teléfono y Vencimiento. El PDF debe tener texto seleccionable (no una foto escaneada). Los datos no salen de tu equipo.</p>
+    <div class="msg" id="err"></div>
+  </section>
+
+  <section id="map" hidden>
+    <h2>2. Revisar las columnas</h2>
+    <div class="grid4">
+      <div><label for="cNombre">Nombre</label><select id="cNombre"></select></div>
+      <div><label for="cDom">Domicilio</label><select id="cDom"></select></div>
+      <div><label for="cTel">Teléfono</label><select id="cTel"></select></div>
+      <div><label for="cVen">Vencimiento</label><select id="cVen"></select></div>
+    </div>
+    <div class="grid4" style="margin-top:12px">
+      <div><label for="cc">Código de país</label><input id="cc" type="text" value="54" inputmode="numeric">
+        <p class="hint">54 = Argentina. Se agrega el 9 y se quita el 0 y el 15 automáticamente.</p></div>
+    </div>
+  </section>
+
+  <section id="msgsec" hidden>
+    <h2>3. Mensaje</h2>
+    <label for="tpl">Texto (podés usar {nombre}, {domicilio}, {vencimiento} y {estado})</label>
+    <textarea id="tpl"></textarea>
+    <p class="hint">Cambiá “[Tu empresa]” por el nombre de tu negocio.</p>
+  </section>
+
+  <section id="listsec" hidden>
+    <h2>4. Clientes</h2>
+    <div class="row">
+      <div><label for="flt">Mostrar</label>
+        <select id="flt"><option value="all">Todos</option><option value="venc">Solo vencidos</option><option value="prox" selected>Vencidos y próximos a vencer</option></select></div>
+      <div style="width:140px"><label for="dias">Próximos (días)</label><input id="dias" type="number" value="30" min="1"></div>
+      <button class="wa" id="next">Abrir siguiente pendiente</button>
+      <button class="ghost" id="reset">Borrar marcas de enviado</button>
+    </div>
+    <p class="hint" id="count"></p>
+    <p class="hint">El navegador bloquea abrir muchas ventanas juntas, por eso se envía de a uno: tocá el botón, mirá el mensaje en WhatsApp y enviá.</p>
+    <div class="tw"><table>
+      <thead><tr><th>Cliente</th><th>Domicilio</th><th>Teléfono</th><th>Vencimiento</th><th>Estado</th><th>Enviar</th><th>Enviado</th></tr></thead>
+      <tbody id="body"></tbody>
+    </table></div>
+  </section>
+</main>
+
+<script src="vendor/xlsx.full.min.js"></script>
+<script src="vendor/pdf.min.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const DEFAULT_TPL = "Hola {nombre}, te escribimos de [Tu empresa]. Te avisamos que la carga de tus extintores en {domicilio} vence el {vencimiento} ({estado}). Para coordinar la recarga, respondé este mensaje. ¡Gracias!";
+let HEAD = [], ROWS = [];
+const store = {
+  get(k, d){ try { const v = localStorage.getItem(k); return v === null ? d : v; } catch(e){ return d; } },
+  set(k, v){ try { localStorage.setItem(k, v); } catch(e){} }
+};
+let sent = {};
+try { sent = JSON.parse(store.get('sent', '{}')) || {}; } catch(e){ sent = {}; }
+
+const norm = s => String(s ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+const fmt = d => d ? String(d.getDate()).padStart(2,'0') + '/' + String(d.getMonth()+1).padStart(2,'0') + '/' + d.getFullYear() : '';
+function showErr(t){ const e = $('err'); e.textContent = t || ''; e.classList.toggle('on', !!t); }
+
+function parseDate(v){
+  if (v instanceof Date && !isNaN(v)) { const d = new Date(v.getTime() + 12*3600e3); return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12); }
+  if (typeof v === 'number' && v > 20000 && v < 80000) { const d = new Date(Math.round((v - 25569) * 864e5) + 12*3600e3); return new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 12); }
+  const s = String(v ?? '').trim(); let m;
+  if ((m = s.match(/(\d{4})-(\d{1,2})-(\d{1,2})/))) return new Date(+m[1], +m[2]-1, +m[3], 12);
+  if ((m = s.match(/(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})/))) { let y = +m[3]; if (y < 100) y += 2000; return new Date(y, +m[2]-1, +m[1], 12); }
+  return null;
+}
+
+function parsePhone(raw, cc){
+  let d = String(raw ?? '').replace(/\D/g, '');
+  if (!d) return '';
+  if (cc === '54') {
+    if (d.startsWith('549')) return d.length >= 12 ? d : '';
+    if (d.startsWith('54')) d = d.slice(2);
+    d = d.replace(/^0+/, '');
+    if (d.length === 12) { for (const a of [2,3,4]) { const m = d.match(new RegExp('^(\\d{' + a + '})15(\\d{' + (10-a) + '})$')); if (m) { d = m[1] + m[2]; break; } } }
+    return d.length === 10 ? '549' + d : '';
+  }
+  if (d.startsWith(cc)) return d.length >= 10 ? d : '';
+  d = d.replace(/^0+/, '');
+  return d.length >= 7 ? cc + d : '';
+}
+
+async function readPdf(buf){
+  pdfjsLib.GlobalWorkerOptions.workerSrc = 'vendor/pdf.worker.min.js';
+  const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
+  const out = [];
+  for (let p = 1; p <= pdf.numPages; p++) {
+    const tc = await (await pdf.getPage(p)).getTextContent();
+    const lines = [];
+    for (const it of tc.items) {
+      if (!it.str.trim()) continue;
+      const y = it.transform[5], x = it.transform[4];
+      let ln = lines.find(l => Math.abs(l.y - y) < 3);
+      if (!ln) { ln = { y, items: [] }; lines.push(ln); }
+      ln.items.push({ x, w: it.width, s: it.str });
+    }
+    lines.sort((a, b) => b.y - a.y);
+    for (const ln of lines) {
+      ln.items.sort((a, b) => a.x - b.x);
+      const cells = []; let end = null;
+      for (const it of ln.items) {
+        if (end !== null && it.x - end < 8 && cells.length) cells[cells.length-1] += ' ' + it.s; else cells.push(it.s);
+        end = it.x + it.w;
+      }
+      out.push(cells.map(c => c.trim()));
+    }
+  }
+  return out;
+}
+
+async function loadFile(f){
+  showErr('');
+  try {
+    const buf = await f.arrayBuffer(); let rows;
+    if (/\.pdf$/i.test(f.name)) rows = await readPdf(buf);
+    else {
+      const wb = XLSX.read(buf, { type: 'array', cellDates: true });
+      rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true, defval: '' });
+    }
+    rows = rows.filter(r => r.filter(c => String(c).trim() !== '').length >= 2);
+    if (rows.length < 2) throw new Error('No encontré una tabla con encabezados y al menos un cliente.');
+    HEAD = rows[0].map((h, i) => String(h).trim() || 'Columna ' + (i+1));
+    ROWS = rows.slice(1);
+    fillMap(); ['map','msgsec','listsec'].forEach(i => $(i).hidden = false);
+    render();
+  } catch (e) { showErr('No se pudo leer el archivo: ' + e.message); }
+}
+
+function fillMap(){
+  const keys = { cNombre: /nombre|cliente|razon|titular/, cDom: /domicilio|direcc|calle|ubicac/, cTel: /tel|cel|whats|movil|fono/, cVen: /venc|caduc|fecha/ };
+  for (const [id, re] of Object.entries(keys)) {
+    const sel = $(id); sel.innerHTML = '';
+    HEAD.forEach((h, i) => sel.add(new Option(h, i)));
+    const idx = HEAD.findIndex(h => re.test(norm(h)));
+    sel.value = idx >= 0 ? idx : 0;
+  }
+}
+
+function clients(){
+  const c = { n: +$('cNombre').value, d: +$('cDom').value, t: +$('cTel').value, v: +$('cVen').value };
+  const cc = $('cc').value.replace(/\D/g, '') || '54';
+  const today = new Date(); today.setHours(12,0,0,0);
+  return ROWS.map(r => {
+    const due = parseDate(r[c.v]);
+    const days = due ? Math.round((due - today) / 864e5) : null;
+    const phone = parsePhone(r[c.t], cc);
+    const o = { nombre: String(r[c.n] ?? '').trim(), dom: String(r[c.d] ?? '').trim(), telRaw: String(r[c.t] ?? '').trim(), phone, due, days };
+    o.id = (phone || o.telRaw) + '|' + (due ? fmt(due) : '');
+    return o;
+  }).sort((a, b) => (a.days ?? 1e9) - (b.days ?? 1e9));
+}
+
+const estado = d => d === null ? 'sin fecha' : d < 0 ? 'venció hace ' + (-d) + (d === -1 ? ' día' : ' días') : d === 0 ? 'vence hoy' : 'vence en ' + d + (d === 1 ? ' día' : ' días');
+const message = c => $('tpl').value.replaceAll('{nombre}', c.nombre).replaceAll('{domicilio}', c.dom).replaceAll('{vencimiento}', fmt(c.due)).replaceAll('{estado}', estado(c.days));
+const link = c => 'https://wa.me/' + c.phone + '?text=' + encodeURIComponent(message(c));
+let VIEW = [];
+
+function render(){
+  const f = $('flt').value, lim = +$('dias').value || 30;
+  const all = clients();
+  VIEW = all.filter(c => f === 'all' || (c.days !== null && (f === 'venc' ? c.days < 0 : c.days <= lim)));
+  const body = $('body'); body.innerHTML = '';
+  VIEW.forEach(c => {
+    const tr = document.createElement('tr'); if (sent[c.id]) tr.className = 'sent';
+    const cls = c.days === null ? '' : c.days < 0 ? 't-venc' : c.days <= lim ? 't-prox' : 't-ok';
+    const cell = (t) => { const td = document.createElement('td'); td.textContent = t; tr.appendChild(td); return td; };
+    cell(c.nombre); cell(c.dom);
+    const tt = cell(c.phone ? '+' + c.phone : c.telRaw);
+    if (!c.phone) { const b = document.createElement('div'); b.className = 'bad'; b.textContent = 'Teléfono no válido'; tt.appendChild(b); }
+    cell(fmt(c.due));
+    const st = cell(''); const tg = document.createElement('span'); tg.className = 'tag ' + cls; tg.textContent = estado(c.days); st.appendChild(tg);
+    const ts = document.createElement('td'); const bt = document.createElement('button'); bt.className = 'wa'; bt.textContent = 'WhatsApp'; bt.disabled = !c.phone;
+    bt.onclick = () => { window.open(link(c), '_blank', 'noopener'); sent[c.id] = 1; store.set('sent', JSON.stringify(sent)); render(); };
+    ts.appendChild(bt); tr.appendChild(ts);
+    const tk = document.createElement('td'); const ck = document.createElement('input'); ck.type = 'checkbox'; ck.checked = !!sent[c.id]; ck.setAttribute('aria-label', 'Marcar enviado a ' + c.nombre);
+    ck.onchange = () => { ck.checked ? sent[c.id] = 1 : delete sent[c.id]; store.set('sent', JSON.stringify(sent)); render(); };
+    tk.appendChild(ck); tr.appendChild(tk); body.appendChild(tr);
+  });
+  const pend = VIEW.filter(c => c.phone && !sent[c.id]).length;
+  $('count').textContent = VIEW.length + ' clientes en la lista. Pendientes de avisar: ' + pend + '.';
+  $('next').disabled = !pend;
+}
+
+$('file').onchange = e => e.target.files[0] && loadFile(e.target.files[0]);
+['cNombre','cDom','cTel','cVen','cc','flt','dias'].forEach(i => $(i).addEventListener('change', render));
+$('tpl').value = store.get('tpl', DEFAULT_TPL);
+$('tpl').addEventListener('input', () => store.set('tpl', $('tpl').value));
+$('next').onclick = () => { const c = VIEW.find(c => c.phone && !sent[c.id]); if (c) { window.open(link(c), '_blank', 'noopener'); sent[c.id] = 1; store.set('sent', JSON.stringify(sent)); render(); } };
+$('reset').onclick = () => { if (confirm('¿Borrar todas las marcas de enviado?')) { sent = {}; store.set('sent', '{}'); render(); } };
+$('sample').onclick = () => {
+  const t = new Date(); const p = n => { const d = new Date(t.getTime() + n*864e5); return fmt(d); };
+  const csv = 'Nombre,Domicilio,Teléfono,Vencimiento\nJuan Pérez,San Martín 123,3764 15-123456,' + p(10) + '\nMaría Gómez,Belgrano 456,03764-456789,' + p(-5) + '\n';
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv' })); a.download = 'ejemplo-clientes.csv'; a.click();
+};
+</script>
+</body>
+</html>
