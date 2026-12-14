@@ -18,15 +18,16 @@ Los datos se procesan en tu navegador y no se suben a ningún lado.
    (o usá New > Blueprint, que toma `render.yaml`).
 
 ## Cómo funciona
-- Los clientes importados quedan guardados en el navegador. Si importás de nuevo el mismo cliente (mismo teléfono y vencimiento), no se duplica y conserva su estado.
-- Después de enviar, el cliente queda marcado con la fecha y se puede reenviar.
-- Dos meses después del envío sale de la lista principal y queda solo en la pestaña Historial.
+- Una fila por extintor, con: Cliente, Localidad, Teléfono, Agente (tipo de agente extintor), Capacidad, ID del equipo y Vencimiento.
+- Los extintores importados quedan guardados en el navegador. Si importás de nuevo el mismo (mismo cliente, equipo y vencimiento), no se duplica y conserva su estado.
+- Si un cliente tiene varios extintores que vencen el mismo mes, van juntos en un bloque y se envía un solo mensaje con todos.
+- Semáforo: rojo = 2 meses o menos (incluye vencidos), amarillo = entre 2 y 4 meses, verde = más de 4 meses.
+- Después de enviar, el bloque queda marcado con la fecha y se puede reenviar. Dos meses después del envío pasa a la pestaña Historial.
 - La lista se ordena por vencimiento y se agrupa por mes.
 - Los datos están en el navegador de esa PC: si cambiás de equipo o de navegador, no se copian.
 
 ## Formato de la tabla
-Primera fila con encabezados: Nombre, Domicilio, Teléfono, Vencimiento.
-Fechas como 31/12/2026. En el PDF, el texto debe ser seleccionable.
+Primera fila con encabezados. Fechas como 31/12/2026. En el PDF, el texto debe ser seleccionable.
 
 ## Sobre el envío automático
 WhatsApp no permite enviar mensajes masivos automáticos gratis: la API oficial
