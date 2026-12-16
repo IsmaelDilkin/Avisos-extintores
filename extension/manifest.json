@@ -1,0 +1,16 @@
+{
+  "manifest_version": 3,
+  "name": "Inges SRL · Pestaña de WhatsApp",
+  "version": "1.0",
+  "description": "Permite que la app de avisos de extintores use la pestaña de WhatsApp Web que ya está abierta, en lugar de abrir una nueva.",
+  "icons": { "128": "icon.png" },
+  "host_permissions": ["https://web.whatsapp.com/*"],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [
+    {
+      "matches": ["https://*.github.io/*", "https://*.onrender.com/*", "http://localhost/*", "http://127.0.0.1/*", "file:///*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

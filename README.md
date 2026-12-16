@@ -37,6 +37,14 @@ Primera fila con encabezados. Fechas como 31/12/2026. En el PDF, el texto debe s
 - «Cómo abrir WhatsApp»: WhatsApp Web en una sola pestaña (por defecto, usa enlaces web.whatsapp.com y reutiliza la pestaña si el navegador lo permite), WhatsApp Web en esta misma pestaña (después de enviar volvés con «Atrás» y la cola sigue donde estaba), app de WhatsApp de escritorio (el navegador pide permiso la primera vez; conviene marcar «permitir siempre») o pestaña nueva cada vez.
 - Se pueden tildar clientes (o usar «Seleccionar este mes» / «Seleccionar todos los sin avisar») y tocar «Enviar selección, uno tras otro»: la app abre el chat de cada cliente con el mensaje escrito y vos tocás «Enviar» en WhatsApp. No existe un envío simultáneo sin intervención dentro de las normas de WhatsApp.
 
+## Extensión para usar la pestaña de WhatsApp ya abierta (Chrome, Edge, Brave)
+Una página web no puede ver ni manejar otras pestañas del navegador; por eso se incluye la carpeta `extension`.
+1. Abrí `chrome://extensions` (o `edge://extensions`) y activá «Modo de desarrollador».
+2. «Cargar descomprimida» y elegí la carpeta `extension`.
+3. Si usás la app desde un archivo en tu PC (`index.html`), en los detalles de la extensión activá «Permitir acceso a URLs de archivos». En GitHub Pages, Render o localhost no hace falta.
+4. Recargá la app: en «Cómo abrir WhatsApp» aparece «Extensión: usar la pestaña de WhatsApp ya abierta» y se elige sola.
+La extensión solo busca una pestaña de web.whatsapp.com (o abre una) y la lleva al chat del cliente con el mensaje escrito; no lee ni modifica WhatsApp, y el envío lo hacés vos con «Enviar». Si tu dirección no es github.io ni onrender.com, agregala en `matches` de `extension/manifest.json`.
+
 ## Sobre el envío automático
 WhatsApp no permite enviar mensajes masivos automáticos gratis: la API oficial
 (WhatsApp Business Platform) cobra por mensaje y exige plantillas aprobadas, y las
