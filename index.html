@@ -50,6 +50,9 @@ tr.sent td{color:var(--soft)}
 tr.cap td{font-weight:700;border-left:6px solid var(--blue);padding-left:14px}
 .otro label{display:flex;gap:6px;align-items:center;margin:0;font-size:.88rem}
 tr.sec td{background:var(--blue);color:var(--ink);font-weight:700}
+.queue{border:2px solid var(--blue);border-radius:6px;padding:10px 12px;margin:8px 0;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.queue[hidden]{display:none}
+td input[type=checkbox]{width:18px;height:18px;vertical-align:middle}
 </style>
 </head>
 <body>
@@ -104,11 +107,17 @@ tr.sec td{background:var(--blue);color:var(--ink);font-weight:700}
       <div class="row">
         <div style="width:220px"><label for="flt">Mostrar</label>
           <select id="flt"><option value="all">Todos</option><option value="new">Sin avisar</option><option value="sent">Ya avisados</option></select></div>
+        <div style="width:300px"><label for="openMode">Cómo abrir WhatsApp</label><select id="openMode"><option value="tab">Reutilizar una sola pestaña</option><option value="app">App de WhatsApp de escritorio</option><option value="new">Pestaña nueva cada vez</option></select></div>
         <button class="wa" id="next">Abrir siguiente sin avisar</button>
+        <button class="ghost" id="selAll">Seleccionar todos los sin avisar</button>
+        <button class="ghost" id="selNone">Quitar selección</button>
+        <button class="wa" id="selSend">Enviar selección, uno tras otro</button>
       </div>
+      <p class="hint" id="selcount"></p>
+      <div class="queue" id="queue" hidden></div>
       <p class="hint legend"><span class="tag t-r">Rojo</span> 2 meses o menos (incluye vencidos) <span class="tag t-y">Amarillo</span> entre 2 y 4 meses <span class="tag t-g">Verde</span> más de 4 meses</p>
       <p class="hint" id="count"></p>
-      <p class="hint">Dentro de cada mes van primero los clientes con más de un extintor (juntos, en un bloque por cliente) y después los de un solo extintor, en bloques por capacidad de menor a mayor y por orden alfabético. Cada botón envía un solo mensaje con todos los extintores del cliente en ese mes. En los de 2,5 o más podés tildar «Avisado por otro medio». Dos meses después del envío, pasan al historial. El navegador no permite abrir muchas ventanas juntas, por eso se envía de a un cliente.</p>
+      <p class="hint">Dentro de cada mes van primero los clientes con más de un extintor (juntos, en un bloque por cliente) y después los de un solo extintor, en bloques por capacidad de menor a mayor y por orden alfabético. Cada botón envía un solo mensaje con todos los extintores del cliente en ese mes. WhatsApp no permite mandar mensajes sin que vos toques «Enviar» en cada chat: la app deja el mensaje escrito y pasa al siguiente cliente. En los de 2,5 o más podés tildar «Avisado por otro medio». Dos meses después del envío, pasan al historial. El navegador no permite abrir muchas ventanas juntas, por eso se envía de a un cliente.</p>
       <div class="tw"><table>
         <thead><tr><th>Agente</th><th>Capacidad</th><th>ID del equipo</th><th>Vencimiento</th><th>Estado</th><th>Otro medio</th></tr></thead>
         <tbody id="body"></tbody>
@@ -350,8 +359,14 @@ function message(items){
     ['{agente}', f.agente], ['{capacidad}', f.capacidad], ['{id}', f.equipo], ['{vencimiento}', dueTxt(f)], ['{estado}', estadoR(f)]]) t = R(t, k, v);
   return t;
 }
+function openWa(phone, text){
+  const mode = $('openMode').value, enc = encodeURIComponent(text);
+  if (mode === 'app') { const a = document.createElement('a'); a.href = 'whatsapp://send?phone=' + phone + '&text=' + enc; document.body.appendChild(a); a.click(); a.remove(); }
+  else if (mode === 'tab') { const w = window.open('https://wa.me/' + phone + '?text=' + enc, 'wa_inges'); try { if (w) w.opener = null; } catch (e) {} }
+  else window.open('https://wa.me/' + phone + '?text=' + enc, '_blank', 'noopener');
+}
 function send(items){
-  window.open('https://wa.me/' + items[0].phone + '?text=' + encodeURIComponent(message(items)), '_blank', 'noopener');
+  openWa(items[0].phone, message(items));
   const now = new Date().toISOString();
   items.forEach(i => { i.sentAt = now; i.count = (i.count || 0) + 1; });
   save(); render();
@@ -365,10 +380,30 @@ const pending = b => b.items[0].phone && !b.items.every(done);
 function blocks(){
   const list = DB.filter(r => !archived(r)).sort((a, b) => a.due < b.due ? -1 : a.due > b.due ? 1 : a.cliente.localeCompare(b.cliente));
   const map = new Map();
-  list.forEach(r => { const k = r.due.slice(0,7) + '|' + norm(r.cliente) + '|' + r.phone; if (!map.has(k)) map.set(k, { mk: r.due.slice(0,7), items: [] }); map.get(k).items.push(r); });
+  list.forEach(r => { const k = r.due.slice(0,7) + '|' + norm(r.cliente) + '|' + r.phone; if (!map.has(k)) map.set(k, { key: k, mk: r.due.slice(0,7), items: [] }); map.get(k).items.push(r); });
   return [...map.values()];
 }
 
+const SEL = new Set(); let QUEUE = null, ORDER = [];
+function updateSel(){
+  const n = VIEW.filter(b => SEL.has(b.key) && pending(b)).length;
+  $('selcount').textContent = n ? 'Seleccionados: ' + n + (n === 1 ? ' cliente.' : ' clientes.') : '';
+  $('selSend').disabled = !n || !!QUEUE;
+}
+function curBlock(){
+  while (QUEUE && QUEUE.i < QUEUE.keys.length) { const b = blocks().find(x => x.key === QUEUE.keys[QUEUE.i]); if (b && pending(b)) return b; QUEUE.i++; }
+  QUEUE = null; return null;
+}
+function renderQueue(){
+  const q = $('queue'); q.innerHTML = ''; const b = QUEUE ? curBlock() : null; q.hidden = !b;
+  if (b) {
+    q.appendChild(el('strong', 'Envío de la selección: cliente ' + (QUEUE.i + 1) + ' de ' + QUEUE.keys.length + ' · ' + b.items[0].cliente));
+    q.appendChild(btn('Abrir WhatsApp de este cliente', 'wa', () => { SEL.delete(b.key); QUEUE.i++; send(listOf(b)); }));
+    q.appendChild(btn('Saltar', 'ghost', () => { QUEUE.i++; renderQueue(); }));
+    q.appendChild(btn('Cancelar', 'ghost', () => { QUEUE = null; renderQueue(); }));
+  }
+  updateSel();
+}
 function phoneParts(r){
   const out = [];
   if (r.cel) out.push({ t: 'Cel: ' + r.cel });
@@ -386,9 +421,12 @@ function capRow(t){ const tr = el('tr', undefined, 'cap'), td = el('td', t); td.
 const byName = (a, b) => norm(a.items[0].cliente).localeCompare(norm(b.items[0].cliente), 'es');
 function secRow(t){ const tr = el('tr', undefined, 'sec'), td = el('td', t); td.colSpan = 6; tr.appendChild(td); return tr; }
 function headRow(b){
+  ORDER.push(b);
   const f0 = b.items[0], all = b.items.every(done), ok = !!f0.phone, list = listOf(b), nOtro = b.items.length - b.items.filter(i => !i.otro).length;
   const hr = el('tr', undefined, 'bloque' + (all ? ' sent' : ''));
-  const h = el('td'); h.colSpan = 3; h.appendChild(el('strong', f0.cliente)); h.appendChild(document.createTextNode(' · ' + (f0.localidad || 'sin localidad')));
+  const h = el('td'); h.colSpan = 3;
+  if (!all && ok) { const ck = document.createElement('input'); ck.type = 'checkbox'; ck.checked = SEL.has(b.key); ck.setAttribute('aria-label', 'Seleccionar a ' + f0.cliente); ck.onchange = () => { ck.checked ? SEL.add(b.key) : SEL.delete(b.key); updateSel(); }; h.appendChild(ck); h.appendChild(document.createTextNode(' ')); }
+  h.appendChild(el('strong', f0.cliente)); h.appendChild(document.createTextNode(' · ' + (f0.localidad || 'sin localidad')));
   phoneParts(f0).forEach(p => { h.appendChild(document.createTextNode(' · ')); h.appendChild(el('span', p.t, p.bad ? 'bad' : '')); });
   hr.appendChild(h);
   const a = el('td'), sent = b.items.filter(i => i.sentAt); a.colSpan = 3;
@@ -422,11 +460,11 @@ function itemRows(items){
 function render(){
   const f = $('flt').value;
   VIEW = blocks().filter(b => { const all = b.items.every(done); return f === 'all' || (f === 'new' && !all) || (f === 'sent' && all); });
-  const body = $('body'); body.innerHTML = '';
+  const body = $('body'); body.innerHTML = ''; ORDER = [];
   [...new Set(VIEW.map(b => b.mk))].forEach(mk => {
     const inM = VIEW.filter(b => b.mk === mk), n = inM.reduce((s, x) => s + x.items.length, 0);
     const mr = el('tr', undefined, 'mes'), md = el('td', MESES[+mk.slice(5) - 1] + ' ' + mk.slice(0, 4) + ' · ' + inM.length + (inM.length === 1 ? ' cliente' : ' clientes') + ' · ' + n + (n === 1 ? ' extintor' : ' extintores'));
-    md.colSpan = 6; mr.appendChild(md); body.appendChild(mr);
+    md.colSpan = 6; md.appendChild(document.createTextNode('   ')); md.appendChild(btn('Seleccionar este mes', 'ghost small', () => { inM.filter(pending).forEach(b => SEL.add(b.key)); render(); })); mr.appendChild(md); body.appendChild(mr);
     const multi = inM.filter(b => b.items.length > 1).sort(byName), singles = inM.filter(b => b.items.length === 1), cnt = (n, w) => n + (n === 1 ? ' ' + w : ' ' + w + 's');
     if (multi.length) {
       body.appendChild(secRow('Clientes con más de un extintor · ' + cnt(multi.length, 'cliente')));
@@ -444,6 +482,7 @@ function render(){
   const pend = VIEW.filter(pending).length;
   $('count').textContent = VIEW.length + ' avisos en la lista. Clientes sin avisar: ' + pend + '.';
   $('next').disabled = !pend;
+  renderQueue();
 
   const H = DB.filter(r => r.sentAt || r.otro).sort((a, b) => stamp(a) < stamp(b) ? 1 : -1), hb = $('hbody'); hb.innerHTML = '';
   H.forEach(r => {
@@ -463,7 +502,7 @@ $('flt').onchange = render;
 const oldTpl = store.get('tpl2', null);
 $('tpl').value = store.get('tpl3', oldTpl && oldTpl !== OLD_TPL ? oldTpl : DEFAULT_TPL);
 $('tpl').addEventListener('input', () => store.set('tpl3', $('tpl').value));
-$('next').onclick = () => { const b = VIEW.find(pending); if (b) send(listOf(b)); };
+$('next').onclick = () => { const b = ORDER.find(pending); if (b) send(listOf(b)); };
 $('wipe').onclick = () => { if (confirm('¿Borrar todos los clientes y el historial de este navegador?')) { DB = []; save(); render(); } };
 $('sample').onclick = () => {
   const mn = n => { const t = new Date(), d = new Date(t.getFullYear(), t.getMonth() + n, 1); return MESES[d.getMonth()] + ' ' + d.getFullYear(); };
@@ -475,6 +514,11 @@ $('sample').onclick = () => {
     'Vencimiento Detallado: ' + mn(6) + '\nAlmacén Norte,Eldorado,T: 3751-431122 / C: 3751 456789,Polvo ABC,5 kg,EXT-031\n';
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv' })); a.download = 'ejemplo-clientes.csv'; a.click();
 };
+$('openMode').value = store.get('openMode', 'tab');
+$('openMode').onchange = () => store.set('openMode', $('openMode').value);
+$('selAll').onclick = () => { SEL.clear(); ORDER.filter(pending).forEach(b => SEL.add(b.key)); render(); };
+$('selNone').onclick = () => { SEL.clear(); render(); };
+$('selSend').onclick = () => { const keys = ORDER.filter(b => SEL.has(b.key) && pending(b)).map(b => b.key); if (keys.length) { QUEUE = { keys, i: 0 }; renderQueue(); } };
 render();
 </script>
 </body>

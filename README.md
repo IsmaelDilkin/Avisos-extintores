@@ -33,6 +33,10 @@ Los datos se procesan en tu navegador y no se suben a ningún lado.
 ## Formato de la tabla
 Primera fila con encabezados. Fechas como 31/12/2026. En el PDF, el texto debe ser seleccionable.
 
+## Abrir WhatsApp y enviar a una selección
+- «Cómo abrir WhatsApp»: reutilizar una sola pestaña (por defecto), usar la app de WhatsApp de escritorio (el navegador pide permiso la primera vez; conviene marcar «permitir siempre») o abrir una pestaña nueva cada vez.
+- Se pueden tildar clientes (o usar «Seleccionar este mes» / «Seleccionar todos los sin avisar») y tocar «Enviar selección, uno tras otro»: la app abre el chat de cada cliente con el mensaje escrito y vos tocás «Enviar» en WhatsApp. No existe un envío simultáneo sin intervención dentro de las normas de WhatsApp.
+
 ## Sobre el envío automático
 WhatsApp no permite enviar mensajes masivos automáticos gratis: la API oficial
 (WhatsApp Business Platform) cobra por mensaje y exige plantillas aprobadas, y las
