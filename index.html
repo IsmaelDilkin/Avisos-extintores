@@ -107,7 +107,7 @@ td input[type=checkbox]{width:18px;height:18px;vertical-align:middle}
       <div class="row">
         <div style="width:220px"><label for="flt">Mostrar</label>
           <select id="flt"><option value="all">Todos</option><option value="new">Sin avisar</option><option value="sent">Ya avisados</option></select></div>
-        <div style="width:300px"><label for="openMode">Cómo abrir WhatsApp</label><select id="openMode"><option value="tab">Reutilizar una sola pestaña</option><option value="app">App de WhatsApp de escritorio</option><option value="new">Pestaña nueva cada vez</option></select></div>
+        <div style="width:300px"><label for="openMode">Cómo abrir WhatsApp</label><select id="openMode"><option value="web">WhatsApp Web en una sola pestaña</option><option value="same">WhatsApp Web en esta misma pestaña</option><option value="app">App de WhatsApp de escritorio</option><option value="new">Pestaña nueva cada vez</option></select></div>
         <button class="wa" id="next">Abrir siguiente sin avisar</button>
         <button class="ghost" id="selAll">Seleccionar todos los sin avisar</button>
         <button class="ghost" id="selNone">Quitar selección</button>
@@ -359,10 +359,15 @@ function message(items){
     ['{agente}', f.agente], ['{capacidad}', f.capacidad], ['{id}', f.equipo], ['{vencimiento}', dueTxt(f)], ['{estado}', estadoR(f)]]) t = R(t, k, v);
   return t;
 }
+let waWin = null;
 function openWa(phone, text){
-  const mode = $('openMode').value, enc = encodeURIComponent(text);
+  const mode = $('openMode').value, enc = encodeURIComponent(text), web = 'https://web.whatsapp.com/send?phone=' + phone + '&text=' + enc;
   if (mode === 'app') { const a = document.createElement('a'); a.href = 'whatsapp://send?phone=' + phone + '&text=' + enc; document.body.appendChild(a); a.click(); a.remove(); }
-  else if (mode === 'tab') { const w = window.open('https://wa.me/' + phone + '?text=' + enc, 'wa_inges'); try { if (w) w.opener = null; } catch (e) {} }
+  else if (mode === 'same') window.location.href = web;
+  else if (mode === 'web') {
+    if (waWin && !waWin.closed) { try { waWin.location.href = web; waWin.focus(); return; } catch (e) {} }
+    waWin = window.open(web, 'wa_inges');
+  }
   else window.open('https://wa.me/' + phone + '?text=' + enc, '_blank', 'noopener');
 }
 function send(items){
@@ -385,7 +390,9 @@ function blocks(){
 }
 
 const SEL = new Set(); let QUEUE = null, ORDER = [];
+try { JSON.parse(store.get('sel', '[]')).forEach(k => SEL.add(k)); const q = store.get('queue', ''); if (q) QUEUE = JSON.parse(q); } catch (e) {}
 function updateSel(){
+  store.set('sel', JSON.stringify([...SEL])); store.set('queue', QUEUE ? JSON.stringify(QUEUE) : '');
   const n = VIEW.filter(b => SEL.has(b.key) && pending(b)).length;
   $('selcount').textContent = n ? 'Seleccionados: ' + n + (n === 1 ? ' cliente.' : ' clientes.') : '';
   $('selSend').disabled = !n || !!QUEUE;
@@ -514,7 +521,7 @@ $('sample').onclick = () => {
     'Vencimiento Detallado: ' + mn(6) + '\nAlmacén Norte,Eldorado,T: 3751-431122 / C: 3751 456789,Polvo ABC,5 kg,EXT-031\n';
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv' })); a.download = 'ejemplo-clientes.csv'; a.click();
 };
-$('openMode').value = store.get('openMode', 'tab');
+$('openMode').value = store.get('openMode', 'web'); if (!$('openMode').value) $('openMode').value = 'web';
 $('openMode').onchange = () => store.set('openMode', $('openMode').value);
 $('selAll').onclick = () => { SEL.clear(); ORDER.filter(pending).forEach(b => SEL.add(b.key)); render(); };
 $('selNone').onclick = () => { SEL.clear(); render(); };
