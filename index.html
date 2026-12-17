@@ -54,6 +54,11 @@ tr.sec td{background:var(--blue);color:var(--ink);font-weight:700}
 .queue{border:2px solid var(--blue);border-radius:6px;padding:10px 12px;margin:8px 0;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .queue[hidden]{display:none}
 td input[type=checkbox]{width:18px;height:18px;vertical-align:middle}
+dialog{border:2px solid var(--ink);border-radius:6px;max-width:560px;padding:18px;color:var(--ink)}
+dialog::backdrop{background:rgba(0,0,0,.55)}
+dialog li{margin-bottom:10px}
+code{border:1px solid var(--ink);padding:1px 6px;border-radius:4px}
+.btnlink{display:inline-block;margin:6px 0;padding:8px 14px;border-radius:4px;background:var(--blue);border:2px solid var(--blue);color:#fff;font-weight:700;text-decoration:none}
 </style>
 </head>
 <body>
@@ -108,13 +113,14 @@ td input[type=checkbox]{width:18px;height:18px;vertical-align:middle}
       <div class="row">
         <div style="width:220px"><label for="flt">Mostrar</label>
           <select id="flt"><option value="all">Todos</option><option value="new">Sin avisar</option><option value="sent">Ya avisados</option></select></div>
-        <div style="width:300px"><label for="openMode">Cómo abrir WhatsApp</label><select id="openMode"><option value="ext">Extensión: usar la pestaña de WhatsApp ya abierta</option><option value="web">WhatsApp Web en una sola pestaña</option><option value="same">WhatsApp Web en esta misma pestaña</option><option value="app">App de WhatsApp de escritorio</option><option value="new">Pestaña nueva cada vez</option></select></div>
+        <div style="width:300px"><label for="openMode">Cómo abrir WhatsApp</label><select id="openMode"><option value="web">WhatsApp Web reutilizando la pestaña (recomendado)</option><option value="same">WhatsApp Web en esta misma pestaña</option><option value="app">App de WhatsApp de escritorio</option><option value="new">Pestaña nueva cada vez</option></select></div>
         <button class="wa" id="next">Abrir siguiente sin avisar</button>
         <button class="ghost" id="selAll">Seleccionar todos los sin avisar</button>
         <button class="ghost" id="selNone">Quitar selección</button>
         <button class="wa" id="selSend">Enviar selección, uno tras otro</button>
       </div>
       <p class="hint" id="extstat"></p>
+      <p><button class="ghost small" id="extHelp" hidden>Cómo instalar la extensión</button></p>
       <p class="hint" id="selcount"></p>
       <div class="queue" id="queue" hidden></div>
       <p class="hint legend"><span class="tag t-r">Rojo</span> 2 meses o menos (incluye vencidos) <span class="tag t-y">Amarillo</span> entre 2 y 4 meses <span class="tag t-g">Verde</span> más de 4 meses</p>
@@ -136,6 +142,19 @@ td input[type=checkbox]{width:18px;height:18px;vertical-align:middle}
     </div>
   </section>
 </main>
+
+<dialog id="extDlg">
+  <h2>Instalar la extensión del navegador</h2>
+  <p>Los navegadores no permiten instalar una extensión desde una página web: hay que hacerlo desde su página de extensiones. Son unos pasos que se hacen una sola vez.</p>
+  <p id="storeRow" hidden><a class="btnlink" id="storeLink" target="_blank" rel="noopener">Instalar desde la tienda (un clic)</a></p>
+  <ol>
+    <li>Descargá la extensión y descomprimila (clic derecho → Extraer todo).<br><a class="btnlink" href="extension.zip" download>Descargar extension.zip</a></li>
+    <li>Abrí la página de extensiones: pegá esta dirección en una pestaña nueva. <code id="extUrl"></code> <button class="ghost small" id="copyExt">Copiar dirección</button></li>
+    <li>Activá «Modo de desarrollador», tocá «Cargar descomprimida» y elegí la carpeta que extrajiste.</li>
+    <li>Si abrís la app desde un archivo de tu PC, en los detalles de la extensión activá «Permitir acceso a URLs de archivos». Después recargá esta página.</li>
+  </ol>
+  <div class="row"><button class="ghost" id="extClose">Cerrar</button></div>
+</dialog>
 
 <script src="vendor/xlsx.full.min.js"></script>
 <script src="vendor/pdf.min.js"></script>
@@ -361,19 +380,29 @@ function message(items){
     ['{agente}', f.agente], ['{capacidad}', f.capacidad], ['{id}', f.equipo], ['{vencimiento}', dueTxt(f)], ['{estado}', estadoR(f)]]) t = R(t, k, v);
   return t;
 }
-let waWin = null, EXT = false;
+const EXT_STORE_URL = ''; // al publicar la extensión en la tienda, pegá acá el enlace (ver publicar-extension.md)
+const extBrowserUrl = () => navigator.brave ? 'brave://extensions' : /Edg\//.test(navigator.userAgent) ? 'edge://extensions' : 'chrome://extensions';
+function openExtDlg(){
+  const dlg = $('extDlg'); $('extUrl').textContent = extBrowserUrl(); $('copyExt').textContent = 'Copiar dirección';
+  $('storeRow').hidden = !EXT_STORE_URL; if (EXT_STORE_URL) $('storeLink').href = EXT_STORE_URL;
+  if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', '');
+}
+let waWin = null, EXT = false, extWaited = false;
 function extStat(){
-  const m = $('openMode').value;
-  $('extstat').textContent = m !== 'ext' ? '' : EXT ? 'Extensión detectada: se usa la pestaña de WhatsApp Web que ya tengas abierta (si no hay ninguna, abre una).' : 'No se detectó la extensión del navegador: por ahora se usa WhatsApp Web en una sola pestaña. Mirá el README para instalarla.';
+  const m = $('openMode').value, t = $('extstat');
+  $('extHelp').hidden = EXT || !extWaited || m === 'same' || m === 'app';
+  if (m === 'same' || m === 'app') { t.textContent = ''; return; }
+  t.textContent = EXT ? '✓ Extensión detectada: se reutiliza la pestaña de WhatsApp Web que ya tengas abierta.'
+    : !extWaited ? '' : '⚠ No se detecta la extensión en esta página: sin ella el navegador abre una pestaña nueva en cada envío. Instalala (ver README); si abrís la app desde un archivo de tu PC, activá «Permitir acceso a URLs de archivos» en la extensión y recargá esta página.';
 }
 window.addEventListener('message', e => {
   const d = e.data;
-  if (e.source === window && d && d.source === 'inges-ext' && d.type === 'ready') { EXT = true; if (!store.get('openMode', null)) $('openMode').value = 'ext'; extStat(); }
+  if (e.source === window && d && d.source === 'inges-ext' && d.type === 'ready') { EXT = true; extStat(); }
 });
 function openWa(phone, text){
   const sel = $('openMode').value, enc = encodeURIComponent(text), web = 'https://web.whatsapp.com/send?phone=' + phone + '&text=' + enc;
-  if (sel === 'ext' && EXT) { window.postMessage({ target: 'inges-ext', type: 'open', id: Date.now(), url: web }, '*'); return; }
-  const mode = sel === 'ext' ? 'web' : sel;
+  if (sel === 'web' && EXT) { window.postMessage({ target: 'inges-ext', type: 'open', id: Date.now(), url: web }, '*'); return; }
+  const mode = sel;
   if (mode === 'app') { const a = document.createElement('a'); a.href = 'whatsapp://send?phone=' + phone + '&text=' + enc; document.body.appendChild(a); a.click(); a.remove(); }
   else if (mode === 'same') window.location.href = web;
   else if (mode === 'web') {
@@ -536,6 +565,14 @@ $('sample').onclick = () => {
 $('openMode').value = store.get('openMode', 'web'); if (!$('openMode').value) $('openMode').value = 'web';
 $('openMode').onchange = () => { store.set('openMode', $('openMode').value); extStat(); };
 extStat(); window.postMessage({ target: 'inges-ext', type: 'ping' }, '*');
+setTimeout(() => {
+  extWaited = true; extStat();
+  const m = $('openMode').value;
+  if (!EXT && m !== 'same' && m !== 'app' && !store.get('extDlgSeen', '')) { store.set('extDlgSeen', '1'); openExtDlg(); }
+}, 1500);
+$('extHelp').onclick = openExtDlg;
+$('extClose').onclick = () => $('extDlg').close ? $('extDlg').close() : $('extDlg').removeAttribute('open');
+$('copyExt').onclick = () => { const b = $('copyExt'); try { navigator.clipboard.writeText($('extUrl').textContent).then(() => { b.textContent = 'Copiado ✓'; }, () => {}); } catch (e) {} };
 $('selAll').onclick = () => { SEL.clear(); ORDER.filter(pending).forEach(b => SEL.add(b.key)); render(); };
 $('selNone').onclick = () => { SEL.clear(); render(); };
 $('selSend').onclick = () => { const keys = ORDER.filter(b => SEL.has(b.key) && pending(b)).map(b => b.key); if (keys.length) { QUEUE = { keys, i: 0 }; renderQueue(); } };
