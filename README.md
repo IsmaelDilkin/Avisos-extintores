@@ -46,6 +46,13 @@ Una página web no puede ver ni manejar otras pestañas del navegador, y los nav
 
 Cómo funciona: cuando mandás un aviso, la extensión busca la pestaña de web.whatsapp.com que ya tengas abierta, la lleva al chat del cliente y la trae al frente; si no hay ninguna, abre una. Además, si por cualquier motivo se abre una pestaña nueva con un enlace de envío de WhatsApp Web y ya hay otra abierta, lleva la existente al chat y cierra la nueva (puede verse un parpadeo). No lee ni modifica WhatsApp: el envío lo hacés vos con «Enviar». Si tu dirección no es github.io ni onrender.com, agregala en `matches` de `extension/manifest.json`.
 
+## Compatibilidad con navegadores
+- **La app** funciona en navegadores modernos (Chrome, Edge, Brave, Opera, Vivaldi, Firefox y Safari de los últimos años). Para que los datos no queden separados por navegador, conviene usarla siempre desde la misma dirección (GitHub Pages o Render) y el mismo navegador. En la pestaña Historial hay «Exportar copia de seguridad» e «Importar copia» para pasar los datos de un navegador o PC a otro.
+- **Una sola pestaña de WhatsApp:** requiere la extensión, que funciona en Chrome, Edge, Brave, Opera y Vivaldi (`extension.zip`). Para Firefox se incluye `extension-firefox.zip` (instalación temporal; no fue probada). Safari no admite la extensión: ahí elegí «WhatsApp Web en esta misma pestaña» o «App de WhatsApp de escritorio».
+
+## Unidad de la capacidad
+Si la capacidad viene sin unidad (por ejemplo «5»), la app agrega la del agente: kg para polvo ABC/BC/D, CO2, halón/halotrón y agentes limpios (HCFC, HFC); litros (L) para agua, espuma y acetato de potasio (clase K). Si la capacidad ya trae unidad, se respeta. Si el agente no se reconoce, queda sin unidad.
+
 ## Sobre el envío automático
 WhatsApp no permite enviar mensajes masivos automáticos gratis: la API oficial
 (WhatsApp Business Platform) cobra por mensaje y exige plantillas aprobadas, y las

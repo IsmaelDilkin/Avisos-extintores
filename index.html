@@ -54,7 +54,8 @@ tr.sec td{background:var(--blue);color:var(--ink);font-weight:700}
 .queue{border:2px solid var(--blue);border-radius:6px;padding:10px 12px;margin:8px 0;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .queue[hidden]{display:none}
 td input[type=checkbox]{width:18px;height:18px;vertical-align:middle}
-dialog{border:2px solid var(--ink);border-radius:6px;max-width:560px;padding:18px;color:var(--ink)}
+dialog{border:2px solid var(--ink);border-radius:6px;max-width:560px;width:calc(100% - 32px);padding:18px;color:var(--ink);background:#fff;position:fixed;top:50%;left:50%;right:auto;bottom:auto;margin:0;transform:translate(-50%,-50%);max-height:90vh;overflow:auto}
+dialog:not([open]){display:none}
 dialog::backdrop{background:rgba(0,0,0,.55)}
 dialog li{margin-bottom:10px}
 code{border:1px solid var(--ink);padding:1px 6px;border-radius:4px}
@@ -76,7 +77,7 @@ code{border:1px solid var(--ink);padding:1px 6px;border-radius:4px}
       </div>
       <button class="ghost" id="sample">Descargar planilla de ejemplo</button>
     </div>
-    <p class="hint">Columnas: Cliente, Localidad, Teléfono, Agente, Capacidad, ID del equipo y Vencimiento (puede ser una columna o una fila «Vencimiento Detallado» con el mes). Una fila por extintor. En Teléfono pueden venir los dos números separados por «/», con T (teléfono) o C (celular), por ejemplo «T: 4422334 / C: 3764 15-123456»: el aviso se envía al celular. El PDF debe tener texto seleccionable. Los datos quedan guardados solo en este navegador.</p>
+    <p class="hint">Columnas: Cliente, Localidad, Teléfono, Agente, Capacidad, ID del equipo y Vencimiento (puede ser una columna o una fila «Vencimiento Detallado» con el mes). Una fila por extintor. Si la capacidad viene sin unidad, la app agrega la que corresponde al agente: kg para polvo, CO2, halón y agentes limpios; litros para agua, espuma y acetato de potasio. En Teléfono pueden venir los dos números separados por «/», con T (teléfono) o C (celular), por ejemplo «T: 4422334 / C: 3764 15-123456»: el aviso se envía al celular. El PDF debe tener texto seleccionable. Los datos quedan guardados solo en este navegador.</p>
     <div class="msg" id="err"></div>
     <div id="map" hidden style="margin-top:14px">
       <div class="grid4">
@@ -138,21 +139,36 @@ code{border:1px solid var(--ink);padding:1px 6px;border-radius:4px}
         <thead><tr><th>Cliente</th><th>Agente</th><th>Capacidad</th><th>ID del equipo</th><th>Vencimiento</th><th>Último aviso</th><th>Medio</th><th>Envíos</th><th>Ubicación</th><th>Aviso</th></tr></thead>
         <tbody id="hbody"></tbody>
       </table></div>
-      <div class="row" style="margin-top:12px"><button class="ghost small" id="wipe">Borrar todos los datos</button></div>
+      <div class="row" style="margin-top:12px"><button class="ghost small" id="bkExp">Exportar copia de seguridad</button> <button class="ghost small" id="bkImp">Importar copia</button> <input type="file" id="bkFile" accept=".json,application/json" hidden> <button class="ghost small" id="wipe">Borrar todos los datos</button></div>
+      <div class="msg" id="bkmsg"></div>
     </div>
   </section>
 </main>
 
 <dialog id="extDlg">
   <h2>Instalar la extensión del navegador</h2>
-  <p>Los navegadores no permiten instalar una extensión desde una página web: hay que hacerlo desde su página de extensiones. Son unos pasos que se hacen una sola vez.</p>
-  <p id="storeRow" hidden><a class="btnlink" id="storeLink" target="_blank" rel="noopener">Instalar desde la tienda (un clic)</a></p>
-  <ol>
-    <li>Descargá la extensión y descomprimila (clic derecho → Extraer todo).<br><a class="btnlink" href="extension.zip" download>Descargar extension.zip</a></li>
-    <li>Abrí la página de extensiones: pegá esta dirección en una pestaña nueva. <code id="extUrl"></code> <button class="ghost small" id="copyExt">Copiar dirección</button></li>
-    <li>Activá «Modo de desarrollador», tocá «Cargar descomprimida» y elegí la carpeta que extrajiste.</li>
-    <li>Si abrís la app desde un archivo de tu PC, en los detalles de la extensión activá «Permitir acceso a URLs de archivos». Después recargá esta página.</li>
-  </ol>
+  <p>Los navegadores no permiten instalar una extensión desde una página web: hay que hacerlo desde su página de extensiones. Se hace una sola vez.</p>
+  <div id="kChromium">
+    <p id="storeRow" hidden><a class="btnlink" id="storeLink" target="_blank" rel="noopener">Instalar desde la tienda (un clic)</a></p>
+    <ol>
+      <li>Descargá la extensión y descomprimila (clic derecho → Extraer todo).<br><a class="btnlink" href="extension.zip" download>Descargar extension.zip</a></li>
+      <li>Abrí la página de extensiones: pegá esta dirección en una pestaña nueva. <code id="extUrl"></code> <button class="ghost small" id="copyExt">Copiar dirección</button></li>
+      <li>Activá «Modo de desarrollador», tocá «Cargar descomprimida» y elegí la carpeta que extrajiste.</li>
+      <li>Si abrís la app desde un archivo de tu PC, en los detalles de la extensión activá «Permitir acceso a URLs de archivos». Después recargá esta página.</li>
+    </ol>
+  </div>
+  <div id="kFirefox" hidden>
+    <ol>
+      <li>Descargá la extensión para Firefox y descomprimila.<br><a class="btnlink" href="extension-firefox.zip" download>Descargar extension-firefox.zip</a></li>
+      <li>Pegá esta dirección en una pestaña nueva: <code>about:debugging#/runtime/this-firefox</code> <button class="ghost small" id="copyFx">Copiar dirección</button></li>
+      <li>Tocá «Cargar complemento temporal…» y elegí el archivo <code>manifest.json</code> de la carpeta que extrajiste.</li>
+      <li>Si Firefox pide permisos para web.whatsapp.com, aceptalos. Después recargá esta página.</li>
+    </ol>
+    <p class="hint">En Firefox la instalación es temporal: se quita al cerrar el navegador. Para dejarla fija hay que firmarla en addons.mozilla.org (ver publicar-extension.md). Esta versión todavía no fue probada en Firefox.</p>
+  </div>
+  <div id="kOther" hidden>
+    <p>Este navegador (Safari u otro) no admite la extensión. La app funciona igual: en «Cómo abrir WhatsApp» elegí «WhatsApp Web en esta misma pestaña» o «App de WhatsApp de escritorio» para no abrir pestañas de más. Para usar la extensión, abrí la app en Chrome, Edge o Brave.</p>
+  </div>
   <div class="row"><button class="ghost" id="extClose">Cerrar</button></div>
 </dialog>
 
@@ -168,7 +184,12 @@ const store = {
   set(k, v){ try { localStorage.setItem(k, v); } catch(e){} }
 };
 let DB = []; try { DB = JSON.parse(store.get('db_v1', '[]')) || []; } catch(e){ DB = []; }
-DB.forEach(r => { r.cliente ??= r.nombre ?? ''; r.localidad ??= r.dom ?? ''; r.agente ??= ''; r.capacidad ??= ''; r.equipo ??= ''; r.otro ??= false; r.otroAt ??= null; r.mes ??= false; });
+function fixRec(r){
+  const d = (k, v) => { if (r[k] == null) r[k] = v; };
+  d('cliente', r.nombre || ''); d('localidad', r.dom || ''); d('agente', ''); d('capacidad', ''); d('equipo', ''); d('otro', false); d('otroAt', null); d('mes', false);
+  return r;
+}
+DB.forEach(fixRec);
 const save = () => store.set('db_v1', JSON.stringify(DB));
 let ROWS = [], VIEW = [];
 
@@ -360,6 +381,18 @@ function estadoR(r){
   const d = daysLeft(r);
   return d < 0 ? 'venció hace ' + (-d) + (d === -1 ? ' día' : ' días') : d === 0 ? 'vence hoy' : 'vence en ' + d + (d === 1 ? ' día' : ' días');
 }
+function agentUnit(a){
+  const t = norm(a);
+  if (/agua|espuma|afff|acetato|clase k/.test(t)) return 'L';
+  if (/polvo|pqs|\babc\b|\bbc\b|co2|co 2|carbonic|dioxido|anhidrido|halon|halotron|hcfc|hfc|limpio|clase d|metal/.test(t)) return 'kg';
+  return '';
+}
+function capTxt(r){
+  const c = String(r.capacidad || '').trim();
+  if (!c || /[a-zA-Zµ]/.test(c)) return c;
+  const u = agentUnit(r.agente);
+  return u ? c + ' ' + u : c;
+}
 function capNum(r){
   const t = String(r.capacidad || '').replace(/(\d)\s*½/, '$1.5').replace('½', '0.5').replace(',', '.');
   const m = t.match(/(\d+(?:\.\d+)?)\s*(kgs?|kilos?|k|lts?|l|litros?|grs?|g|gramos?)\b/i) || t.match(/\b\d+(?:\.\d+)?\b/);
@@ -367,25 +400,39 @@ function capNum(r){
   let v = parseFloat(m[1] ?? m[0]); if (/^(g|gr|grs|gramos?)$/i.test(m[2] || '')) v /= 1000;
   return v;
 }
-const capKey = r => { const n = capNum(r); return n === null ? norm(r.capacidad) : n + '|' + norm(r.capacidad).replace(/[\d.,\s]/g, ''); };
+const capKey = r => { const n = capNum(r); return n === null ? norm(capTxt(r)) : n + '|' + norm(capTxt(r)).replace(/[\d.,\s]/g, ''); };
 const bigCap = r => { const n = capNum(r); return n !== null && n >= 2.5; };
 
 function equipos(items){
-  return items.map(i => '• ' + ([i.agente, i.capacidad].filter(Boolean).join(' ') || 'Extintor') + (i.equipo ? ' (ID ' + i.equipo + ')' : '') + ' – vence ' + (i.mes ? 'en ' + mesTxt(i) : 'el ' + fmtIso(i.due))).join('\n');
+  return items.map(i => '• ' + ([i.agente, capTxt(i)].filter(Boolean).join(' ') || 'Extintor') + (i.equipo ? ' (ID ' + i.equipo + ')' : '') + ' – vence ' + (i.mes ? 'en ' + mesTxt(i) : 'el ' + fmtIso(i.due))).join('\n');
 }
 function message(items){
   const f = items[0], R = (s, k, v) => s.replaceAll(k, () => v);
   let t = $('tpl').value;
   for (const [k, v] of [['{cliente}', f.cliente], ['{nombre}', f.cliente], ['{localidad}', f.localidad], ['{domicilio}', f.localidad], ['{equipos}', equipos(items)],
-    ['{agente}', f.agente], ['{capacidad}', f.capacidad], ['{id}', f.equipo], ['{vencimiento}', dueTxt(f)], ['{estado}', estadoR(f)]]) t = R(t, k, v);
+    ['{agente}', f.agente], ['{capacidad}', capTxt(f)], ['{id}', f.equipo], ['{vencimiento}', dueTxt(f)], ['{estado}', estadoR(f)]]) t = R(t, k, v);
   return t;
 }
 const EXT_STORE_URL = ''; // al publicar la extensión en la tienda, pegá acá el enlace (ver publicar-extension.md)
-const extBrowserUrl = () => navigator.brave ? 'brave://extensions' : /Edg\//.test(navigator.userAgent) ? 'edge://extensions' : 'chrome://extensions';
+function browserKind(){
+  const ua = navigator.userAgent;
+  if (/Firefox\//.test(ua)) return 'firefox';
+  if (navigator.brave || /Edg\/|OPR\/|Vivaldi\/|Chrome\//.test(ua)) return 'chromium';
+  return 'other';
+}
+const extBrowserUrl = () => navigator.brave ? 'brave://extensions' : /Edg\//.test(navigator.userAgent) ? 'edge://extensions' : /OPR\//.test(navigator.userAgent) ? 'opera://extensions' : /Vivaldi\//.test(navigator.userAgent) ? 'vivaldi://extensions' : 'chrome://extensions';
 function openExtDlg(){
-  const dlg = $('extDlg'); $('extUrl').textContent = extBrowserUrl(); $('copyExt').textContent = 'Copiar dirección';
+  const dlg = $('extDlg'), k = browserKind();
+  $('kChromium').hidden = k !== 'chromium'; $('kFirefox').hidden = k !== 'firefox'; $('kOther').hidden = k !== 'other';
+  $('extUrl').textContent = extBrowserUrl(); $('copyExt').textContent = 'Copiar dirección'; $('copyFx').textContent = 'Copiar dirección';
   $('storeRow').hidden = !EXT_STORE_URL; if (EXT_STORE_URL) $('storeLink').href = EXT_STORE_URL;
   if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', '');
+}
+function copyText(text, btn){
+  const done = () => { btn.textContent = 'Copiado ✓'; };
+  const legacy = () => { const t = document.createElement('textarea'); t.value = text; t.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(t); t.select(); try { if (document.execCommand('copy')) done(); } catch (e) {} t.remove(); };
+  try { if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(text).then(done, legacy); return; } } catch (e) {}
+  legacy();
 }
 let waWin = null, EXT = false, extWaited = false;
 function extStat(){
@@ -393,7 +440,7 @@ function extStat(){
   $('extHelp').hidden = EXT || !extWaited || m === 'same' || m === 'app';
   if (m === 'same' || m === 'app') { t.textContent = ''; return; }
   t.textContent = EXT ? '✓ Extensión detectada: se reutiliza la pestaña de WhatsApp Web que ya tengas abierta.'
-    : !extWaited ? '' : '⚠ No se detecta la extensión en esta página: sin ella el navegador abre una pestaña nueva en cada envío. Instalala (ver README); si abrís la app desde un archivo de tu PC, activá «Permitir acceso a URLs de archivos» en la extensión y recargá esta página.';
+    : !extWaited ? '' : (browserKind() === 'other' ? '⚠ Este navegador no admite la extensión: sin ella se abre una pestaña nueva en cada envío. Elegí «misma pestaña» o «app de escritorio», o usá Chrome, Edge o Brave.' : '⚠ No se detecta la extensión en esta página: sin ella el navegador abre una pestaña nueva en cada envío. Tocá «Cómo instalar la extensión»; si abrís la app desde un archivo de tu PC, activá además «Permitir acceso a URLs de archivos» en la extensión y recargá esta página.');
 }
 window.addEventListener('message', e => {
   const d = e.data;
@@ -462,9 +509,9 @@ function phoneParts(r){
 }
 function groupCaps(items){
   const caps = new Map(); items.forEach(i => { const k = capKey(i); if (!caps.has(k)) caps.set(k, []); caps.get(k).push(i); });
-  return [...caps.values()].sort((x, y) => (capNum(x[0]) ?? 1e9) - (capNum(y[0]) ?? 1e9) || norm(x[0].capacidad).localeCompare(norm(y[0].capacidad)));
+  return [...caps.values()].sort((x, y) => (capNum(x[0]) ?? 1e9) - (capNum(y[0]) ?? 1e9) || norm(capTxt(x[0])).localeCompare(norm(capTxt(y[0]))));
 }
-const capLabel = g => 'Capacidad ' + (g[0].capacidad || 'sin dato') + ' · ' + g.length + (g.length === 1 ? ' extintor' : ' extintores');
+const capLabel = g => 'Capacidad ' + (capTxt(g[0]) || 'sin dato') + ' · ' + g.length + (g.length === 1 ? ' extintor' : ' extintores');
 function capRow(t){ const tr = el('tr', undefined, 'cap'), td = el('td', t); td.colSpan = 6; tr.appendChild(td); return tr; }
 const byName = (a, b) => norm(a.items[0].cliente).localeCompare(norm(b.items[0].cliente), 'es');
 function secRow(t){ const tr = el('tr', undefined, 'sec'), td = el('td', t); td.colSpan = 6; tr.appendChild(td); return tr; }
@@ -493,7 +540,7 @@ function headRow(b){
 function itemRows(items){
   return items.map(r => {
     const tr = el('tr', undefined, done(r) ? 'sent' : '');
-    tr.appendChild(el('td', r.agente)); tr.appendChild(el('td', r.capacidad)); tr.appendChild(el('td', r.equipo)); tr.appendChild(el('td', dueTxt(r)));
+    tr.appendChild(el('td', r.agente)); tr.appendChild(el('td', capTxt(r))); tr.appendChild(el('td', r.equipo)); tr.appendChild(el('td', dueTxt(r)));
     const st = el('td'); st.appendChild(el('span', estadoR(r), 'tag t-' + light(r))); tr.appendChild(st);
     const oc = el('td', undefined, 'otro');
     if (bigCap(r)) {
@@ -535,7 +582,7 @@ function render(){
   const H = DB.filter(r => r.sentAt || r.otro).sort((a, b) => stamp(a) < stamp(b) ? 1 : -1), hb = $('hbody'); hb.innerHTML = '';
   H.forEach(r => {
     const tr = el('tr'), medio = r.otro && (!r.sentAt || (r.otroAt || '') > r.sentAt) ? 'Otro medio' : 'WhatsApp';
-    [r.cliente, r.agente, r.capacidad, r.equipo, dueTxt(r), fmtDate(new Date(stamp(r))), medio, String(r.count || 0), archived(r) ? 'Solo historial' : 'También en la lista'].forEach(t => tr.appendChild(el('td', t)));
+    [r.cliente, r.agente, capTxt(r), r.equipo, dueTxt(r), fmtDate(new Date(stamp(r))), medio, String(r.count || 0), archived(r) ? 'Solo historial' : 'También en la lista'].forEach(t => tr.appendChild(el('td', t)));
     const ac = el('td'); ac.appendChild(btn('Reenviar', 'ghost small', () => send([r]), !r.phone)); tr.appendChild(ac); hb.appendChild(tr);
   });
   $('hcount').textContent = H.length + ' extintores avisados. Al reenviar, vuelven a la lista principal por dos meses más.';
@@ -556,11 +603,28 @@ $('sample').onclick = () => {
   const mn = n => { const t = new Date(), d = new Date(t.getFullYear(), t.getMonth() + n, 1); return MESES[d.getMonth()] + ' ' + d.getFullYear(); };
   const csv = 'Cliente,Localidad,Teléfono,Agente,Capacidad,ID del equipo\n' +
     'Vencimiento Detallado: ' + mn(1) + '\n' +
-    'Juan Pérez,Posadas,T: 03764-442233 / C: 3764 15-123456,Polvo ABC,5 kg,EXT-001\nJuan Pérez,Posadas,T: 03764-442233 / C: 3764 15-123456,Polvo ABC,5 kg,EXT-002\nJuan Pérez,Posadas,T: 03764-442233 / C: 3764 15-123456,CO2,1 kg,EXT-003\n' +
-    'María Gómez,Oberá,C: 03764-456789,Agua,10 L,EXT-014\n' +
+    'Juan Pérez,Posadas,T: 03764-442233 / C: 3764 15-123456,Polvo ABC,5,EXT-001\nJuan Pérez,Posadas,T: 03764-442233 / C: 3764 15-123456,Polvo ABC,5,EXT-002\nJuan Pérez,Posadas,T: 03764-442233 / C: 3764 15-123456,CO2,1,EXT-003\n' +
+    'María Gómez,Oberá,C: 03764-456789,Agua,10,EXT-014\n' +
     'Vencimiento Detallado: ' + mn(3) + '\nTaller Sur,Garupá,T: 3764 654321,Polvo ABC,2.5 kg,EXT-020\n' +
     'Vencimiento Detallado: ' + mn(6) + '\nAlmacén Norte,Eldorado,T: 3751-431122 / C: 3751 456789,Polvo ABC,5 kg,EXT-031\n';
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv' })); a.download = 'ejemplo-clientes.csv'; a.click();
+};
+function exportBackup(){
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: 'inges-avisos', version: 1, fecha: new Date().toISOString(), db: DB })], { type: 'application/json' }));
+  a.download = 'avisos-extintores-copia-' + iso(new Date()) + '.json'; document.body.appendChild(a); a.click(); a.remove();
+}
+function importBackup(text){
+  const j = JSON.parse(text); if (!j || !Array.isArray(j.db)) throw new Error('el archivo no parece una copia de esta app.');
+  let nuevos = 0, act = 0;
+  j.db.forEach(raw => { const rec = fixRec(raw), ex = DB.find(x => x.id === rec.id); if (!ex) { DB.push(rec); nuevos++; } else if ((stamp(rec) || '') > (stamp(ex) || '')) { Object.assign(ex, rec); act++; } });
+  save(); render(); return { nuevos, act };
+}
+$('bkExp').onclick = exportBackup; $('bkImp').onclick = () => $('bkFile').click();
+$('bkFile').onchange = e => {
+  const f = e.target.files[0]; if (!f) return; const rd = new FileReader();
+  rd.onload = () => { try { const r = importBackup(String(rd.result)); note('bkmsg', 'Copia importada: ' + r.nuevos + ' extintores nuevos y ' + r.act + ' actualizados.'); } catch (err) { note('bkmsg', 'No se pudo importar: ' + err.message); } $('bkFile').value = ''; };
+  rd.readAsText(f);
 };
 $('openMode').value = store.get('openMode', 'web'); if (!$('openMode').value) $('openMode').value = 'web';
 $('openMode').onchange = () => { store.set('openMode', $('openMode').value); extStat(); };
@@ -572,7 +636,8 @@ setTimeout(() => {
 }, 1500);
 $('extHelp').onclick = openExtDlg;
 $('extClose').onclick = () => $('extDlg').close ? $('extDlg').close() : $('extDlg').removeAttribute('open');
-$('copyExt').onclick = () => { const b = $('copyExt'); try { navigator.clipboard.writeText($('extUrl').textContent).then(() => { b.textContent = 'Copiado ✓'; }, () => {}); } catch (e) {} };
+$('copyExt').onclick = () => copyText($('extUrl').textContent, $('copyExt'));
+$('copyFx').onclick = () => copyText('about:debugging#/runtime/this-firefox', $('copyFx'));
 $('selAll').onclick = () => { SEL.clear(); ORDER.filter(pending).forEach(b => SEL.add(b.key)); render(); };
 $('selNone').onclick = () => { SEL.clear(); render(); };
 $('selSend').onclick = () => { const keys = ORDER.filter(b => SEL.has(b.key) && pending(b)).map(b => b.key); if (keys.length) { QUEUE = { keys, i: 0 }; renderQueue(); } };

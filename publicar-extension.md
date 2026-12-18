@@ -30,3 +30,14 @@ Consejo: antes de subirla, en `extension/manifest.json` reemplazá la lista `mat
 **Uso de datos:** no recopila, almacena ni transmite datos personales.
 
 **Política de privacidad (texto):** La extensión no recopila, almacena ni envía datos a terceros. Solo usa la dirección de las pestañas de web.whatsapp.com para reutilizar la pestaña abierta, y las direcciones de envío que le entrega la app, localmente en el navegador.
+
+## Firefox (instalación permanente)
+La instalación desde `about:debugging` es temporal. Para dejarla fija en Firefox:
+1. Creá una cuenta gratuita en https://addons.mozilla.org/developers/.
+2. «Enviar un complemento nuevo» y elegí distribución **«En su propio sitio»** (sin listar).
+3. Subí `extension-firefox.zip`; tras la revisión automática te devuelven un archivo `.xpi` firmado.
+4. Abrí ese `.xpi` con Firefox (o arrastralo a la ventana) y aceptá la instalación.
+Esta versión no fue probada en Firefox: si algo falla, avisá qué mensaje aparece.
+
+## Safari
+Safari solo admite extensiones empaquetadas como app de Mac (requiere Xcode y una cuenta de desarrollador de Apple), por eso no se incluye. En Safari usá los modos «misma pestaña» o «app de escritorio».
