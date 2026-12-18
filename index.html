@@ -60,6 +60,7 @@ dialog::backdrop{background:rgba(0,0,0,.55)}
 dialog li{margin-bottom:10px}
 code{border:1px solid var(--ink);padding:1px 6px;border-radius:4px}
 .btnlink{display:inline-block;margin:6px 0;padding:8px 14px;border-radius:4px;background:var(--blue);border:2px solid var(--blue);color:#fff;font-weight:700;text-decoration:none}
+label.chk{display:flex;gap:8px;align-items:flex-start;font-weight:600}
 </style>
 </head>
 <body>
@@ -102,6 +103,13 @@ code{border:1px solid var(--ink);padding:1px 6px;border-radius:4px}
     <summary>Mensaje que se envía</summary>
     <textarea id="tpl" aria-label="Texto del mensaje"></textarea>
     <p class="hint">Podés usar {cliente}, {localidad}, {equipos} (lista de extintores con agente, capacidad, ID y vencimiento), {vencimiento} y {estado}. Si un cliente tiene varios extintores en el mismo mes, se envía un solo mensaje con todos.</p>
+  </details>
+
+  <details id="unitsBox">
+    <summary>Unidades de capacidad por agente</summary>
+    <p class="hint">Si la capacidad viene sin unidad, se agrega la del agente (kg o litros). Acá ves qué agentes de tu tabla se reconocen y podés fijar la unidad de cada uno.</p>
+    <label class="chk"><input type="checkbox" id="forceUnit"> Usar siempre la unidad del agente, aunque la capacidad ya traiga kg o L (por ejemplo, si el agua figura como «10 kg»).</label>
+    <div class="tw"><table style="min-width:0"><thead><tr><th>Agente (como figura en tu tabla)</th><th>Extintores</th><th>Unidad detectada</th><th>Usar</th></tr></thead><tbody id="unitsBody"></tbody></table></div>
   </details>
 
   <section>
@@ -381,17 +389,45 @@ function estadoR(r){
   const d = daysLeft(r);
   return d < 0 ? 'venció hace ' + (-d) + (d === -1 ? ' día' : ' días') : d === 0 ? 'vence hoy' : 'vence en ' + d + (d === 1 ? ' día' : ' días');
 }
-function agentUnit(a){
-  const t = norm(a);
-  if (/agua|espuma|afff|acetato|clase k/.test(t)) return 'L';
-  if (/polvo|pqs|\babc\b|\bbc\b|co2|co 2|carbonic|dioxido|anhidrido|halon|halotron|hcfc|hfc|limpio|clase d|metal/.test(t)) return 'kg';
+let UNITS = {}; try { UNITS = JSON.parse(store.get('agentUnits', '{}')) || {}; } catch (e) { UNITS = {}; }
+let FORCE = store.get('forceUnit', '') === '1', unitsSig = '';
+const anorm = t => String(t || '').normalize('NFKD').toLowerCase().replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+function autoUnit(a){
+  const t = anorm(a);
+  if (!t) return '';
+  if (/agua|h2o|espuma|afff|acetato|clase k|^k$/.test(t)) return 'L';
+  if (/polvo|pqs|\bpq\b|quimico seco|co2|co 2|c02|carbonic|dioxido|bioxido|anhidrido|halon|halotron|halogen|hcfc|hfc|limpio|clean|fm ?200|fe ?36|novec|clase d|metal|\babc\b|\bbc\b|\ba b c\b|\bb c\b/.test(t)) return 'kg';
   return '';
+}
+function agentUnit(a){
+  const k = anorm(a);
+  if (k && Object.prototype.hasOwnProperty.call(UNITS, k)) return UNITS[k] === '-' ? '' : UNITS[k];
+  return autoUnit(a);
 }
 function capTxt(r){
   const c = String(r.capacidad || '').trim();
-  if (!c || /[a-zA-Zµ]/.test(c)) return c;
+  if (!c) return c;
   const u = agentUnit(r.agente);
-  return u ? c + ' ' + u : c;
+  if (/^[\d.,\s]+$/.test(c)) return u ? c + ' ' + u : c;
+  const m = c.match(/^\s*(\d+(?:[.,]\d+)?)\s*(?:kgs?|kilos?|k|lts?|l|litros?)\.?\s*$/i);
+  return FORCE && u && m ? m[1] + ' ' + u : c;
+}
+function renderUnits(){
+  const map = new Map();
+  DB.forEach(r => { const k = anorm(r.agente); if (!map.has(k)) map.set(k, { key: k, name: r.agente || '(sin agente)', n: 0 }); map.get(k).n++; });
+  const rows = [...map.values()].sort((x, y) => x.name.localeCompare(y.name, 'es')), sig = rows.map(x => x.key + ':' + x.n).join('|');
+  if (sig === unitsSig) return; unitsSig = sig;
+  const tb = $('unitsBody'); tb.innerHTML = '';
+  if (!rows.length) { const tr = el('tr'), td = el('td', 'Todavía no hay extintores cargados.'); td.colSpan = 4; tr.appendChild(td); tb.appendChild(tr); return; }
+  rows.forEach(x => {
+    const tr = el('tr'), au = x.key ? autoUnit(x.name) : '';
+    tr.appendChild(el('td', x.name)); tr.appendChild(el('td', String(x.n))); tr.appendChild(el('td', au || (x.key ? 'no reconocido' : '—'), au ? '' : 'bad'));
+    const sel = document.createElement('select'); sel.setAttribute('aria-label', 'Unidad para ' + x.name); sel.disabled = !x.key;
+    [['', 'Automática'], ['kg', 'kg'], ['L', 'L'], ['-', 'Sin unidad']].forEach(([v, t]) => sel.add(new Option(t, v)));
+    sel.value = UNITS[x.key] || '';
+    sel.onchange = () => { if (sel.value) UNITS[x.key] = sel.value; else delete UNITS[x.key]; store.set('agentUnits', JSON.stringify(UNITS)); render(); };
+    const td = el('td'); td.appendChild(sel); tr.appendChild(td); tb.appendChild(tr);
+  });
 }
 function capNum(r){
   const t = String(r.capacidad || '').replace(/(\d)\s*½/, '$1.5').replace('½', '0.5').replace(',', '.');
@@ -587,6 +623,7 @@ function render(){
   });
   $('hcount').textContent = H.length + ' extintores avisados. Al reenviar, vuelven a la lista principal por dos meses más.';
   $('tabH').textContent = 'Historial (' + H.length + ')'; $('tabL').textContent = 'Lista (' + DB.filter(r => !archived(r)).length + ')';
+  renderUnits();
 }
 
 function tab(h){ $('viewL').hidden = h; $('viewH').hidden = !h; $('tabL').setAttribute('aria-pressed', String(!h)); $('tabH').setAttribute('aria-pressed', String(h)); }
@@ -626,6 +663,8 @@ $('bkFile').onchange = e => {
   rd.onload = () => { try { const r = importBackup(String(rd.result)); note('bkmsg', 'Copia importada: ' + r.nuevos + ' extintores nuevos y ' + r.act + ' actualizados.'); } catch (err) { note('bkmsg', 'No se pudo importar: ' + err.message); } $('bkFile').value = ''; };
   rd.readAsText(f);
 };
+$('forceUnit').checked = FORCE;
+$('forceUnit').onchange = () => { FORCE = $('forceUnit').checked; store.set('forceUnit', FORCE ? '1' : ''); render(); };
 $('openMode').value = store.get('openMode', 'web'); if (!$('openMode').value) $('openMode').value = 'web';
 $('openMode').onchange = () => { store.set('openMode', $('openMode').value); extStat(); };
 extStat(); window.postMessage({ target: 'inges-ext', type: 'ping' }, '*');

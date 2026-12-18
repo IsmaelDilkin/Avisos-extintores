@@ -51,7 +51,7 @@ Cómo funciona: cuando mandás un aviso, la extensión busca la pestaña de web.
 - **Una sola pestaña de WhatsApp:** requiere la extensión, que funciona en Chrome, Edge, Brave, Opera y Vivaldi (`extension.zip`). Para Firefox se incluye `extension-firefox.zip` (instalación temporal; no fue probada). Safari no admite la extensión: ahí elegí «WhatsApp Web en esta misma pestaña» o «App de WhatsApp de escritorio».
 
 ## Unidad de la capacidad
-Si la capacidad viene sin unidad (por ejemplo «5»), la app agrega la del agente: kg para polvo ABC/BC/D, CO2, halón/halotrón y agentes limpios (HCFC, HFC); litros (L) para agua, espuma y acetato de potasio (clase K). Si la capacidad ya trae unidad, se respeta. Si el agente no se reconoce, queda sin unidad.
+Si la capacidad viene sin unidad (por ejemplo «5»), la app agrega la del agente: kg para polvo ABC/BC/D, CO2, halón/halotrón y agentes limpios (HCFC, HFC); litros (L) para agua, espuma y acetato de potasio (clase K). Si la capacidad ya trae unidad, se respeta, salvo que actives «Usar siempre la unidad del agente». En el panel «Unidades de capacidad por agente» se ve cómo se reconoce cada agente de tu tabla y se puede fijar kg, L o sin unidad para cada uno.
 
 ## Sobre el envío automático
 WhatsApp no permite enviar mensajes masivos automáticos gratis: la API oficial
